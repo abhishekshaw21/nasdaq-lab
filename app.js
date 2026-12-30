@@ -19,7 +19,7 @@ function effectiveName(k,limit){
  return n>limit?k+' → '+tick[limit-1]+' (capped)':R[k].name
 }
 function ruleText(k){
- return tick.indexOf(k)+1>cap?'The '+cap+'× limit replaces '+k+' with '+tick[cap-1]+' for the entire simulation.':R[k].rule
+ return tick.indexOf(k)+1>cap?'The '+cap+'× limit replaces '+k+' with '+tick[cap-1]+' for the entire simulation.':ruleNotes[k]||R[k].rule
 }
 function riskTable(){
  const results=core.map(k=>{
@@ -64,17 +64,17 @@ function method(){
 <div class="panel"><h2>How trades and cash work</h2><ul>
 <li>Each balance is a hypothetical starting value in rupees. The untouched experiment holds those positions with no trades and lets their weights drift. Other rules start at the first close using the signal available by then. Entry costs apply only to changed positions. At the last close, the simulation values holdings without an exit trade. The separate snapshot applies the scheduled weights to your entered balances before costs.</li>
 <li>Signals use Nasdaq-100 (NDX) closing prices and simple moving averages. The running high begins in March 2010. Volatility is the sample standard deviation of daily simple returns times √252, normally over 21 sessions. A monthly signal uses the last trading close of each month and trades at the next session’s close. Other schedules follow their labels. Market moves on the execution day belong to the old holdings.</li>
-<li>Cash policy targets reset at the first trading close of every month and on fund changes. The risk and exit policies use 21-day volatility and the previous month-end signal even when the fund rule changes faster. The deploy policy uses the previous month-end drawdown from the highest daily close. A fixed reserve is a target weight, not a rupee floor. The cash rate is a constant annual effective assumption, compounded by calendar days. An INR reserve stays in rupees. A USD reserve earns the selected rate in dollars and also fluctuates with USD/INR.</li>
+<li>Cash policy targets reset at the first trading close of every month and on fund changes. The adaptive, risk and exit policies use 21-day volatility and the previous month-end signal even when the fund rule changes faster. The deploy policy uses the previous month-end drawdown from the highest daily close. Adaptive cash uses a separate 10% base. It ignores the valuation trigger when the delayed P/E estimate is unavailable. A fixed reserve is a target weight, not a rupee floor. The cash rate is a constant annual effective assumption, compounded by calendar days. An INR reserve stays in rupees. A USD reserve earns the selected rate in dollars and also fluctuates with USD/INR.</li>
 <li>The default 0.10% cost is charged on the amount reallocated, computed as half the absolute changes across all four weights times portfolio value. A complete switch costs 0.10% at the default rate. Costs reduce investable value proportionally. Turnover sums those moved fractions. Rebalances count trades after entry, including reserve resets. The cost total sums direct costs without compounding. Taxes, withholding, remittance expenses, separate FX spreads and extra market impact are excluded. Fractional holdings are assumed.</li>
 <li>Portfolio returns include daily ETF adjusted closes and currency changes. USD display divides the initial rupee investment by the starting exchange rate and converts daily values at that day's rate. CAGR annualizes by elapsed days divided by 365.2425. Maximum drawdown uses daily closes relative to the preceding peak, including original capital. Average exposure weights each ETF by its daily multiple, cash by zero. Portfolio volatility uses annualized daily sample standard deviation.</li>
-<li>The selector includes 20 main strategies, 104 parameter checks and 88 volatility timing checks. Some checks intentionally duplicate the base settings. Offset schedules trade every 21 sessions, anchored to 28 December 2016. The comparison table defaults to the 20 main strategies plus your selection and the untouched experiment.</li></ul></div>
+<li>The <a href="#guide">strategy guide</a> covers 20 main strategies, 104 parameter checks, 88 volatility timing checks and six cash policies. Some checks intentionally duplicate the base settings. Offset schedules trade every 21 sessions, anchored to 28 December 2016. The comparison table defaults to the 20 main strategies plus your selection and the untouched experiment.</li></ul></div>
 <div class="panel"><h2>Data sources</h2><p>The study uses adjusted prices from Yahoo Finance for <a href="https://finance.yahoo.com/quote/QQQ/history/">QQQ</a>, <a href="https://finance.yahoo.com/quote/QLD/history/">QLD</a> and <a href="https://finance.yahoo.com/quote/TQQQ/history/">TQQQ</a>, plus <a href="https://finance.yahoo.com/quote/%5ENDX/history/">NDX closes</a> and <a href="https://finance.yahoo.com/quote/INR%3DX/history/">USD/INR</a>. Missing FX observations use the last available matched rate, up to five calendar days. Adjusted prices incorporate distributions and fund expenses. <a href="https://www.proshares.com/our-etfs/leveraged-and-inverse/qld">QLD</a> and <a href="https://www.proshares.com/our-etfs/leveraged-and-inverse/tqqq">TQQQ</a> target daily multiples. Longer-term results depend on the return path.</p>
 <p>Valuation rules use only ten December P/E values from <a href="https://siblisresearch.com/data/nasdaq-100-pe-ratio/">Siblis Research</a> for 2016–25, normally delayed through the following March, with 1× until available. Estimated P/E holds implied earnings fixed and updates the price. Historical release dates and revisions cannot be verified. These are exploratory tests.</p>
 <p>The browser computes fund signals from the saved market history. The browser recalculates portfolio values locally from those signals and prices. A local server can refresh the daily history. There is no AI inference or trading link.</p></div>`
 }
 const periods=[['Last 5 years',C,E],['Last 10 years',B,E],['Earlier 5 years',B,C],['2022 · Bear market',d.indexOf('2021-12-31'),d.indexOf('2022-12-30')],['2023 · Rebound',d.indexOf('2022-12-30'),d.indexOf('2023-12-29')],['2020 · Covid shock',d.indexOf('2019-12-31'),d.indexOf('2020-12-31')]];
-const modes=[['fixed','Fixed reserve'],['none','Fully invested'],['risk','Raise cash as volatility rises'],['exit','Cash in a turbulent downtrend'],['buy','Deploy cash on dips']]
-const desc={fixed:'Keep the selected cash share and invest the balance in the chosen fund.',none:'Invest all available cash in the chosen fund.',risk:'Use 0% cash below 15% volatility, 25% cash from 15% to under 25%, and 50% cash at 25% volatility or more.',exit:'Hold 100% cash if NDX is at or below its 200-day average and volatility is at least 25%. Otherwise be fully invested.',buy:'Keep 20% cash near the index high, 10% cash on a 10%–20% decline and no cash on a 20% or deeper decline. Restore cash on recovery.'}
+const modes=[['fixed','Fixed reserve'],['adaptive','Adaptive cash'],['none','Fully invested'],['risk','Raise cash as volatility rises'],['exit','Cash in a turbulent downtrend'],['buy','Deploy cash on dips']]
+const desc={adaptive:'At month-end, start at 10% cash. Raise it to 25% for estimated P/E ≥ 32 or 21-day annualized volatility ≥ 25%. At or below the 200-day average, hold 50% cash, or 100% if volatility also reaches 25%. Reinvest at the next monthly review when conditions ease.',fixed:'Keep the selected cash share and invest the balance in the chosen fund.',none:'Invest all available cash in the chosen fund.',risk:'Use 0% cash below 15% volatility, 25% cash from 15% to under 25%, and 50% cash at 25% volatility or more.',exit:'Hold 100% cash if NDX is at or below its 200-day average and volatility is at least 25%. Otherwise be fully invested.',buy:'Keep 20% cash near the index high, 10% cash on a 10%–20% decline and no cash on a 20% or deeper decline. Restore cash on recovery.'}
 let page=0,period=0,unit='INR',fee=10,focusKey='vol',comp='unchanged',draw=false,sortKey='cagr',dir=-1,group='Core',rows=[],a=C,b=E,mode='fixed',reserve=-1,rate=0,cashUnit='INR',start=[...demo.holdings],total=start.reduce((x,y)=>x+y,0),whole=demo.portfolio,chosen,other
 const sum=xs=>xs.reduce((t,x)=>t+x,0),pct=(v,n=2)=>v==null||!Number.isFinite(v)?'—':(100*v).toFixed(n)+'%', rupees=x=>'₹'+x.toLocaleString('en-IN',{maximumFractionDigits:2}), fmt=i=>new Date(d[i]+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const money=x=>unit==='USD'?'$'+(x*total/fx[a]).toLocaleString('en-US',{maximumFractionDigits:0}):x*total>=1e7?'₹'+(x*total/1e7).toFixed(2)+' cr':x*total>=1e5?'₹'+(x*total/1e5).toFixed(2)+' lakh':rupees(x*total);
@@ -151,7 +151,7 @@ function config(){
  let fields='<label>Strategy<select aria-label="Strategy" onchange="focusKey=this.value;render()">'+menu+'</select></label>'+select('Cash policy',modes,mode,'mode=this.value')+
  select('Fund limit',[[1,'1× · QQQ only'],[2,'2× · Up to QLD'],[3,'3× · Up to TQQQ']],cap,'cap=+this.value')+
  (mode==='fixed'?select('Reserve',[[-1,'Match mix · '+pct(start[3]/total,1)],...[0,5,10,15,20,25,30,40,50,75,100].map(i=>[i,i+'%'])],reserve,'reserve=+this.value'):'<label>Experiment cash currency<button style="display:block;width:100%;margin-top:4px;height:40px;font-size:14px" onclick="edit()">'+cashUnit+' · '+rate+'% yield</button></label>')
- return '<div class="row title"><div><h1>'+['Current vs target','Backtest','Strategy library','Strategy history','Method'][page]+'</h1><p class="muted">'+(page===0?'Only the experiment is included in the changes below.':'Experiment only · '+unit+' returns · '+cashUnit+' cash at '+rate+'% · '+(fee/100).toFixed(3)+'% per full switch')+'</p></div><button class="apply" onclick="edit()">Edit portfolio</button></div>'+scopeBar()+'<div class="panel config"><div class="controls">'+fields+'</div></div>'
+ return '<div class="row title"><div><h1>'+['Current vs target','Backtest','Strategy library','Strategy history','Method'][page]+'</h1><p class="muted">'+(page===0?'Only the experiment is included in the changes below.':'Experiment only · '+unit+' returns · '+cashUnit+' cash at '+rate+'% · '+(fee/100).toFixed(3)+'% per full switch')+'</p></div><button class="apply" onclick="edit()">Edit portfolio</button></div>'+scopeBar()+'<div class="panel config"><div class="controls">'+fields+'</div><div class="row configNote"><a href="#guide">How the strategies and cash policies work →</a>'+(mode==='adaptive'?'<b>Adaptive cash · Monthly review</b>':'<button class="link" onclick="useCash(\'adaptive\')">Try adaptive cash</button>')+'</div></div>'
 }
 function scopeBar(){
  const fraction=total/whole, item=(label,amount,note)=>'<div><small>'+label+'</small><b>'+rupees(amount)+'</b><span>'+note+'</span></div>'
@@ -177,6 +177,7 @@ function plan(){
  ${table(['Holding','Current','Target','Model action'],goal.map((x,i)=>tr([tick[i],rupees(start[i])+'<small>'+pct(weights[i],1)+'</small>',rupees(x*total)+'<small>'+pct(x,1)+'</small>',actionLabel(diff[i],i)])).join(''))}
  <div class="row moveSummary"><span>Amount to move <b>${rupees(turn)}</b></span><span>Estimated cost <b>${rupees(turn*fee/10000)}</b></span></div><p class="muted">${leading} · ${exposure.toFixed(2)}× target exposure · Before costs. No orders placed.</p></section></div>
  <div class="row historyBanner"><div><b>${effectiveName(focusKey,cap)}</b><div class="muted">${time} · Scheduled target as of ${fmt(E)}</div></div><button class="apply" onclick="go(3)">View allocation history →</button></div>
+ ${mode==='adaptive'?adaptivePanel(E):''}
  <div class="panel market">${market('Nasdaq-100',price(ndx[E]),(benchmark>0?'+':'')+pct(benchmark)+' since prior close')}${market('From closing peak',pct(-dip[E]),price(peak[E])+' high')}${market('21-day volatility',pct(vols[21][E]),'Annualized at last close')}${market('200-day average',price(avg[200][E]),'Index '+pct(Math.abs(ndx[E]/avg[200][E]-1))+(ndx[E]>avg[200][E]?' above':' below'))}</div>
  <section class="panel"><div class="row"><h2>Why this allocation?</h2><button class="reset" onclick="suggest()">Use suggested example</button></div>
  <div class="signal"><div><p><b> ${effectiveName(focusKey,cap)}</b> &nbsp;·&nbsp; ${time}</p><p>${ruleText(focusKey)} ${cap<3?'Your '+cap+'× limit overrides higher fund targets.':''}</p>
@@ -200,11 +201,12 @@ function render(){
  $('nav').innerHTML=tabOrder.map(([i,s])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+s+'</button>').join('')
  persist()
  if(page===5){learnPage();return}
+ if(page===6){$('controls').innerHTML='';$('content').innerHTML=guidePage();listRules();return}
  if(page===4){$('controls').innerHTML='';$('content').innerHTML=method();return}
  ;[,a,b]=periods[period]
  $('controls').innerHTML=config()
  if(!page){$('content').innerHTML=plan();return}
- let options=[['unchanged','Untouched experiment'],['noCash','Same rule · no cash'],...core.filter(k=>k!==focusKey).map(k=>[k,R[k].name+' · no cash'])]
+ let options=[['unchanged','Untouched experiment'],...['adaptive','fixed'].filter(id=>mode!==id).map(id=>[id,'Same rule · '+(id==='adaptive'?'adaptive cash':'fixed '+pct(reserveShare(),1)+' cash')]),['noCash','Same rule · no cash'],...core.filter(k=>k!==focusKey).map(k=>[k,R[k].name+' · no cash'])]
  if(!options.find(x=>x[0]===comp))comp='unchanged'
  $('controls').innerHTML+='<div class="filters">'+select('Period',periods.map((x,i)=>[i,x[0]]),period,'period=+this.value')+(page===1?select('Compare with',options,comp,'comp=this.value'):'')+select('Report in',[['INR','INR'],['USD','USD']],unit,'unit=this.value')+'</div>'
  chosen=simulate(focusKey,mode,a,b,true,cap,page===3)
@@ -219,10 +221,13 @@ function render(){
   drawTrace();chooseDay(timelineState.date);historyTable()
   return
  }
- other=simulate(comp==='noCash'?focusKey:comp,'none',a,b,true,comp==='noCash'?cap:3)
- if(comp!=='unchanged')other.name+=' · no cash'
+ const sameFund=['noCash','fixed','adaptive'].includes(comp)
+ const comparePolicy=comp==='fixed'||comp==='adaptive'?comp:'none'
+ other=simulate(sameFund?focusKey:comp,comparePolicy,a,b,true,sameFund?cap:3)
+ if(comp!=='unchanged')other.name+=' · '+(comp==='fixed'?'fixed '+pct(reserveShare(),1)+' cash':comp==='adaptive'?'adaptive cash':'no cash')
+ if(page===1)chosen.name+=' · '+modes.find(x=>x[0]===mode)[1]
  if(page===2)rows=[simulate('unchanged'),...selectable().map(k=>k===focusKey?chosen:simulate(k,mode,a,b,false))]
- $('content').innerHTML=page===1?backtest(chosen,other):riskTable()+rank()
+ $('content').innerHTML=page===1?backtest(chosen,other):guideIntro()+riskTable()+rank()
  if(page===1)chart(chosen,other)
 }
 // Company weights are a dated QQQ proxy for NDX, separate from every backtest.
@@ -370,7 +375,7 @@ function learnPage(){
 }
 
 // Strategy history uses the same close-to-close simulation as Backtest.
-const tabOrder=[[5,'Nasdaq-100','nasdaq'],[0,'Allocation','allocation'],[3,'History','history'],[1,'Backtest','backtest'],[2,'Strategies','strategies'],[4,'Method','method']]
+const tabOrder=[[5,'Nasdaq-100','nasdaq'],[0,'Allocation','allocation'],[3,'History','history'],[1,'Backtest','backtest'],[2,'Strategies','strategies'],[6,'Strategy guide','guide'],[4,'Method','method']]
 const timelineState={date:null,filter:'reviews',page:0}
 const timelineInk=['#08796d','#4667c4','#c2622e','#c1d5d8']
 function actionLabel(x,j){
@@ -404,6 +409,7 @@ function inspectRule(k,i){
 function explainCash(i){
  const m=prevMonth[i]
  switch(mode){
+  case 'adaptive':return adaptiveSignal(i)
   case 'fixed':return 'Fixed reserve · '+pct(reserveShare(),1)
   case 'none':return 'Fully invested · 0% cash'
   case 'buy':return fmt(m)+' · Drawdown '+pct(-dip[m])
@@ -423,6 +429,7 @@ function historyView(){
  <div class="row traceControls"><button id="olderTrade" onclick="stepTrade(-1)">← Previous trade</button><div class="row"><button id="olderDay" aria-label="Previous session" onclick="chooseDay(timelineState.date-1)">‹</button><input aria-label="Trading date" id="traceDate" type="date" min="${d[a]}" max="${d[b]}" onchange="pickDate(this)"><button id="newerDay" aria-label="Next session" onclick="chooseDay(timelineState.date+1)">›</button></div><button id="newerTrade" onclick="stepTrade(1)">Next trade →</button></div>
  <p id="traceHint" class="muted">Choose any point on the chart or enter a date. Non-trading days use the previous close.</p>
  <div id="dayInfo"></div></section>
+ ${mode==='adaptive'?cashEvents():''}
  <section class="panel"><div class="row"><h2>Decision log</h2><div class="row"><select aria-label="History filter" onchange="timelineState.filter=this.value;timelineState.page=0;historyTable()">${opts([['reviews','Reviews & endpoints'],['trades','Trades only'],['all','Every trading day']],timelineState.filter)}</select><button onclick="downloadHistory()">Export CSV ↓</button></div></div>
  <p class="muted">Select a date for the full breakdown. Weights reflect actual simulated balances at each close, including drift between trades. The export includes every row in the chosen filter.</p><div id="historyRows"></div></section>`
 }
@@ -495,12 +502,105 @@ function historyTable(){
  $('historyRows').innerHTML=body?table(['Close','Event',...tick,'Moved','Balance'],body)+'<div class="row pager"><button onclick="timelineState.page--;historyTable()" '+(offset?'':'disabled')+'>Newer</button><span>'+(offset+1)+'–'+Math.min(offset+size,list.length)+' of '+list.length+'</span><button onclick="timelineState.page++;historyTable()" '+(timelineState.page+1>=pages?'disabled':'')+'>Older</button></div>':'<p>No trades in this period.</p>'
 }
 function downloadHistory(){
- const lines=[['close','event','strategy','cash_policy','fund_cap','currency','signal_date','fund_signal','cash_signal','total_before','moved','cost','total_after',...tick.flatMap(t=>['before_'+t,'change_before_cost_'+t,'after_'+t,'weight_pct_'+t])]]
+ const lines=[['close','event','strategy','cash_policy','fund_cap','currency','signal_date','fund_signal','cash_signal','cash_target_pct','total_before','moved','cost','total_after',...tick.flatMap(t=>['before_'+t,'change_before_cost_'+t,'after_'+t,'weight_pct_'+t])]]
  for(const r of timelineRows()){
-  lines.push([d[r.i],r.kind,chosen.name,mode,cap,unit,R[focusKey].pace==='Hold'?'':d[r.signal],inspectRule(focusKey,r.i),explainCash(r.i),r.pre,r.turn*r.pre,r.cost,r.value,...tick.flatMap((t,j)=>[r.prev[j],r.trade?r.pre*r.goal[j]-r.prev[j]:0,r.after[j],100*r.weights[j]])])
+  lines.push([d[r.i],r.kind,chosen.name,mode,cap,unit,R[focusKey].pace==='Hold'?'':d[r.signal],inspectRule(focusKey,r.i),explainCash(r.i),100*r.goal[3],r.pre,r.turn*r.pre,r.cost,r.value,...tick.flatMap((t,j)=>[r.prev[j],r.trade?r.pre*r.goal[j]-r.prev[j]:0,r.after[j],100*r.weights[j]])])
  }
  const csv=lines.map(row=>row.map(v=>typeof v==='number'?v.toFixed(6):'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n')
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));link.download=focusKey+'-'+mode+'-'+timelineState.filter+'-history.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+
+// A cash policy only changes the portion held out of the fund rule.
+function useCash(id){
+ mode=id
+ timelineState.date=null
+ if(page===6)go(0)
+ else render()
+}
+function peLabel(v){return Number.isFinite(v)?v.toFixed(2)+'×':'Unavailable · skipped'}
+function adaptiveSignal(i){
+ const {m,reason,vol,pe}=adaptive[i]
+ return fmt(m)+' · '+reason+' · NDX '+price(ndx[m])+' vs 200-day average '+price(avg[200][m])+' · 21-day volatility '+pct(vol)+' · Estimated P/E '+peLabel(pe)
+}
+function adaptivePanel(i){
+ const {m,reason,cash,vol,pe,weak}=adaptive[i]
+ const levels=[
+  [.10,'Base reserve','Above the 200-day average, volatility below 25% and no high P/E signal.'],
+  [.25,'Caution','Above the 200-day average with estimated P/E ≥ 32 or volatility ≥ 25%.'],
+  [.50,'Weak trend','At or below the 200-day average with volatility below 25%.'],
+  [1,'Temporary exit','At or below the 200-day average with volatility ≥ 25%.']
+ ]
+ return `<section class="panel adaptive">
+ <div class="row"><h2>Adaptive cash${mode==='adaptive'?'':' preview'} · ${pct(cash,0)} target</h2>${mode==='adaptive'?'<button class="reset" onclick="go(3);$(\'cashEvents\').scrollIntoView()">Explore cash changes →</button>':'<button class="apply" onclick="useCash(\'adaptive\')">Try adaptive cash →</button>'}</div>
+ <p><b>${reason}</b> · Reviewed ${fmt(m)} · Effective ${fmt(m+1)}<br>The model targets <b>${rupees(total*cash)}</b> in cash out of your ${rupees(total)} experiment before costs.</p>
+ <div class="cashSteps">${levels.map(([value,label,detail])=>`<div class="${value===cash?'isCurrent':''}"><small>${label}</small><strong>${pct(value,0)}${value===cash?' <span>Selected by rule</span>':''}</strong><div>${detail}</div></div>`).join('')}</div>
+ <div class="cashReadings"><div><small>Nasdaq-100 vs 200-day average</small><b>${price(ndx[m])} ${weak?'≤':'>'} ${price(avg[200][m])}</b></div><div><small>21-day volatility · annualized</small><b>${pct(vol)}</b></div><div><small>Estimated P/E</small><b>${peLabel(pe)}</b></div></div>
+ <p class="muted">The model checks these signals at each month-end and trades at the next session’s close. After an exit, it reinvests as soon as either exit condition clears at a review. It can miss a rebound or react late to a fall. These thresholds are illustrative.</p>
+ <details><summary>How does the valuation estimate work?</summary><p>We move the latest eligible December price-to-earnings ratio with the Nasdaq-100 price, holding earnings constant. A December reading first qualifies on 31 March of the following year. The stored series covers 2016–2025. If a reading is missing, only trend and volatility determine cash. Historical publication dates and revisions are unverified. <a href="https://siblisresearch.com/data/nasdaq-100-pe-ratio/">Annual P/E source</a></p></details>
+ </section>`
+}
+function cashEvents(){
+ const changes=chosen.history.filter(r=>r.i<b&&(r.i===a||r.goal[3]!==adaptive[r.i-1].cash))
+ return `<section class="panel" id="cashEvents"><div class="row"><h2>Cash target changes</h2><span class="pill">${changes.length-1} changes after entry</span></div>
+ <p class="muted">Select a date to inspect the holdings above. These are model targets. Weights can drift between reviews.</p>
+ ${table(['Trade date','Cash target','Reason','Signal close','Volatility','Est. P/E'],changes.reverse().map(r=>{
+  const {m,cash,reason,vol,pe}=adaptive[r.i]
+  const last=r.i===a?'Entry':pct(adaptive[r.i-1].cash,0)
+  return tr(['<button class="link" data-cash-day="'+r.i+'" onclick="chooseDay('+r.i+');$(\'dayInfo\').scrollIntoView({block:\'center\'})">'+fmt(r.i)+'</button>',last+' → '+pct(cash,0),reason,fmt(m),pct(vol),peLabel(pe)])
+ }).join(''))}</section>`
+}
+function guideIntro(){
+ return `<div class="panel row"><div><h2>${core.length} base strategies · ${modes.length} cash policies</h2><p class="muted">The ${all.length} fund settings include parameter and timing checks. Start with a base rule, then choose how much cash to keep.</p></div><button onclick="go(6)">Read the strategy guide →</button></div>`
+}
+const ruleFamilies={
+ Hold:['Fixed funds','Keep one fund for the invested share. These benchmarks show how daily leverage affects the path. A leveraged fund can suffer large losses even if the index later recovers.'],
+ Returns:['Momentum','Increase leverage after stronger returns. Short windows react faster but can reverse more often. A longer window may react late.'],
+ Drawdown:['Declines and rebounds','Some rules add leverage after a fall. Others wait for a recovery or reduce exposure. Buying a dip can amplify losses if prices keep falling.'],
+ Trend:['Trend','Compare the index with its average closing price over a set number of sessions. Repeated crossings can trigger costly switches.'],
+ Volatility:['Volatility','Use the size of recent price swings to choose leverage. A calm period can end abruptly while the model is still highly exposed.'],
+ Valuation:['Valuation','Compare the price-to-earnings ratio with preset levels. Delayed annual earnings can give a stale signal. Missing readings use QQQ for the invested share.'],
+ Variants:['Parameter checks','These repeat a base idea with other thresholds, lookback periods, review frequencies or execution delays. Compare nearby settings to see how sensitive a result is.'],
+ Timing:['Timing checks','Four volatility windows each have a month-end schedule and 21 different starting offsets. A result that depends on one review date may be fragile.']
+}
+const ruleNotes={
+ deep:'Use QQQ until the decline reaches 15%, QLD from 15% to under 25%, then TQQQ. Step back down as the index recovers.',
+ daily:'Use QQQ below a 10% decline, QLD from 10% to under 20%, then TQQQ. Check each close and step back down during recovery.',
+ peTrend:'Above the 200-day average, use annual P/E to choose 3× below 25, 2× from 25 to under 32 and 1× from 32. Otherwise use 1×.',
+ proxy:'Update the December P/E using the index price change and constant earnings. Use 3× below 25, 2× from 25 to under 32 and 1× from 32.',
+ proxyTrend:'Above the 200-day average, use estimated P/E to choose 3× below 25, 2× from 25 to under 32 and 1× from 32. Otherwise use 1×.'
+}
+function guidePage(){
+ const counts=Object.keys(ruleFamilies).map(key=>[key,all.filter(k=>R[k].group===key).length])
+ const items=[['Core',core.length+' base strategies'],['All','All '+all.length+' settings'],...counts.map(([key,n])=>[key,ruleFamilies[key][0]+' ('+n+')'])]
+ return `<div class="row title"><div><h1>Strategy guide</h1><p class="muted">A fund rule picks an ETF. A cash policy decides how much of the experiment stays out of that ETF.</p></div><div class="row"><button onclick="$('ruleSearch').focus()">Browse fund rules ↓</button><button onclick="go(2)">Compare results →</button></div></div>
+ <div class="panel kpis guideStats">${[['Base strategies',core.length,'Fund selection rules'],['Parameter checks',counts.find(v=>v[0]==='Variants')[1],'Different thresholds and delays'],['Timing checks',counts.find(v=>v[0]==='Timing')[1],'Different review dates and windows'],['Cash policies',modes.length,'Available with every fund rule']].map(([name,count,note])=>`<div><small>${name}</small><strong>${count}</strong><span>${note}</span></div>`).join('')}</div>
+ <section class="panel guideSelection"><small>Your selection</small><h2>${R[focusKey].name} + ${modes.find(m=>m[0]===mode)[1]}</h2>
+ <p>${ruleNotes[focusKey]||R[focusKey].rule} ${desc[mode]}</p>
+ <div class="row"><b>${fmt(E)} target · ${target(focusKey,mode,E).map((v,i)=>v?pct(v,1)+' '+tick[i]:'').filter(Boolean).join(' + ')}</b><button onclick="go(0)">View allocation →</button></div>
+ <p class="muted">The fund limit is ${cap}×. QQQ, QLD and TQQQ correspond to 1×, 2× and 3× daily exposure. For example, 75% in QLD and 25% in cash gives about 1.5× daily exposure. Leverage magnifies losses as well as gains.</p></section>
+ ${adaptivePanel(E)}
+ <section class="panel"><h2>Cash policies</h2><p class="muted">Choose one to see it with your current fund rule. Monthly signals stay in force until the next review. Targets reset on the first trading close of the month and when the fund changes.</p>
+ <div class="cashChoices">${modes.map(([id,name])=>`<div><div class="row"><b>${name}</b><button class="reset" aria-label="Apply ${name}" onclick="useCash('${id}')">${mode===id?'Selected ✓':'Apply →'}</button></div><p>${desc[id]}</p></div>`).join('')}</div></section>
+ <section class="panel"><h2>Explore the ${all.length} fund settings</h2>
+ <p class="muted">Start with the ${core.length} base strategies. The other ${all.length-core.length} settings test variations and some repeat a base rule. NDX means the Nasdaq-100. Monthly rules normally use the last close of a month and trade at the next close. Fund choices below are before your cap.</p>
+ <div class="ruleSearch"><label>Find a rule<input id="ruleSearch" type="search" placeholder="Try trend, dip, P/E or 21-day" oninput="listRules()"></label><label>Group<select id="ruleGroup" onchange="listRules()">${opts(items,'Core')}</select></label><span class="muted" role="status" id="ruleCount"></span></div>
+ <div id="ruleList"></div></section>`
+}
+function listRules(){
+ const q=$('ruleSearch').value.trim().toLowerCase(),group=$('ruleGroup').value
+ const items=all.filter(k=>{
+  const r=R[k]
+  return (group==='All'||(group==='Core'?core.includes(k):r.group===group))&&[r.name,ruleNotes[k]||r.rule,r.pace,ruleFamilies[r.group][0]].join(' ').toLowerCase().includes(q)
+ })
+ $('ruleCount').textContent=items.length+' matching settings'
+ $('ruleList').innerHTML=Object.entries(ruleFamilies).map(([id,[title,why]])=>{
+  const keys=items.filter(k=>R[k].group===id)
+  if(!keys.length)return ''
+  return `<div class="ruleFamily"><h3>${title} · ${keys.length}</h3><p class="muted">${why}</p>${keys.map(k=>{
+   const r=R[k]
+   return `<div class="ruleItem"><div><b>${r.name}</b><small>${r.pace==='Hold'?'Fixed':r.pace}</small></div><div>${ruleNotes[k]||r.rule}</div><button class="reset" data-choose="${k}" onclick="pick(this.dataset.choose)">${k===focusKey?'Selected ✓':'Use rule →'}</button></div>`
+  }).join('')}</div>`
+ }).join('')||'<p>No rules match. Try a shorter search or select all settings.</p>'
 }
 
 window.onresize=()=>{if(page===3)drawTrace();if(page===1)chart(chosen,other);if(page===5){paintHeat();updateFunds()}}

@@ -13,7 +13,7 @@ for(let k of all){
    assert(R[k].signal(i)<i)
    assert([1,2,3].includes(+R[k].h[i]))
  }
- for(let policy of ['fixed','risk','buy','exit','none']){
+ for(let policy of ['fixed','risk','buy','exit','none','adaptive']){
   const goal=target(k,policy,E,2)
   close(sum(goal),1);close(goal[2],0)
   let out=simulate(k,policy,C,E,false,2)
@@ -21,6 +21,37 @@ for(let k of all){
   close(sum(out.alloc),1)
  }
 }
+// Boundary and missing-data cases, then an independent monthly decision replay.
+for(const [weak,v,pe,expected] of [
+ [false,.249,31.99,.1],[false,.249,32,.25],[false,.25,10,.25],
+ [false,.15,Infinity,.1],[true,.249,42,.5],[true,.25,Infinity,1]
+])close(adaptiveStep(weak,v,pe).cash,expected)
+const runCash=simulate('QQQ','adaptive',B,E,true,1,true)
+let exits=0,entries=0,lastCash=null
+for(const record of runCash.history){
+ const i=record.i
+ let j=i-1
+ while(d[j].slice(0,7)===d[i].slice(0,7))j--
+ assert.equal(adaptive[i].m,j)
+ const weak=ndx[j]<=sum(ndx.slice(j-199,j+1))/200
+ const returns=ret.slice(j-20,j+1),mean=sum(returns)/21
+ const storm=Math.sqrt(sum(returns.map(x=>(x-mean)**2))*252/20)>=.25
+ const year=Number(d[j].slice(0,4))-(d[j].slice(5)>='03-31'?1:2)
+ const expensive=peByYear[year]!=null&&peByYear[year]*ndx[j]/annualClose[year]>=32
+ const cash=weak?(storm?1:.5):(storm||expensive ? .25 : .1)
+ close(record.goal[3],cash)
+ if(i===B||first[i]&&i<E)close(record.weights[3],cash)
+ if(i>B&&!first[i])assert(!record.trade)
+ if(i>B&&i<E&&cash!==lastCash){
+  assert(first[i]&&record.trade)
+  if(cash===1)exits++
+  if(lastCash===1)entries++
+ }
+ lastCash=cash
+}
+assert(exits>0&&entries>0)
+assert(!runCash.history.at(-1).trade)
+console.log('Adaptive cash replay verified',exits,'full exits and',entries,'re-entries.')
 const path=simulate('unchanged','none',C,E)
 close(path.end,.1+sum([.8,.05,.05].map((w,i)=>w*p[E][i]/p[C][i]))*fx[E]/fx[C])
 close(simulate('QQQ','none',C,E).end,(1-.2*.001)*p[E][0]/p[C][0]*fx[E]/fx[C])
@@ -44,7 +75,7 @@ close(combined(usd,demo.portfolio,total,C,E,'USD').loss,wide.loss)
 close(combined(path.w,total,total,C,E,'INR').loss,path.maxdd)
 close(combined([1,2,1],demo.portfolio,total,C,C+2,'INR').loss,-1/6)
 close(sum(target('vol','fixed',E))*total,100000)
-console.log('Verified 212 schedules, 5 policies, uncapped and capped funds, independent 5-year replay.')
+console.log('Verified 212 schedules, 6 policies, uncapped and capped funds, independent 5-year replay.')
 `)
 const ui=fs.readFileSync('app.js','utf8')
 run(ui.slice(ui.indexOf('const constituents='),ui.indexOf('function companyInfo'))+
@@ -76,11 +107,11 @@ run(`
 const sum=xs=>xs.reduce((a,b)=>a+b,0),start=[...demo.holdings],total=sum(start),baseline=()=>start.map(x=>x/total),reserve=-1,fee=10,cap=3,cashUnit='INR',rate=0,effectiveName=k=>R[k].name
 let unit='INR'
 const equals=(a,b)=>assert(Math.abs(a-b)<1e-5)
-const policies=['fixed','none','risk','exit','buy']
+const policies=['fixed','none','risk','exit','buy','adaptive']
 let daysChecked=0
 for(let j=0;j<all.length;j++){
  unit=j%2?'USD':'INR'
- const lo=j%3===0?B:C,z=simulate(all[j],policies[j%5],lo,E,true,1+j%3,true)
+ const lo=j%3===0?B:C,z=simulate(all[j],policies[j%policies.length],lo,E,true,1+j%3,true)
  assert.equal(z.history.length,E-lo+1)
  assert.equal(z.history.filter(r=>r.trade).length,z.log.length)
  for(const r of z.history){

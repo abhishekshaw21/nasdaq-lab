@@ -3,7 +3,7 @@ const demo=Object.freeze({portfolio:500000, holdings:Object.freeze([80000,5000,5
 function reserveShare(){return reserve===-1?start[3]/total:reserve/100}
 function target(k,policy,i,limit=cap){
  if(k==='unchanged')return baseline()
- const cash=policy==='fixed'?reserveShare():policy==='risk'?(3-db.vlevel[i])*.25:policy==='exit'?db.defensive[i]-1:policy==='buy'?(3-db.dip[i])*.1:0
+ const cash=policy==='adaptive'?adaptive[i].cash:policy==='fixed'?reserveShare():policy==='risk'?(3-db.vlevel[i])*.25:policy==='exit'?db.defensive[i]-1:policy==='buy'?(3-db.dip[i])*.1:0
  let w=[0,0,0,cash];w[Math.min(limit,+R[k].h[i])-1]=1-cash;return w
 }
 function simulate(k,policy=mode,lo=a,hi=b,full=true,limit=cap,trace=false){
@@ -139,6 +139,20 @@ for(let lag of [3,6])for(let pair of [['annual','peTrend'],['proxy','proxyTrend'
 for(let k of ['trend','combo','dip','momentum','annual','vol','protect'])for(let delay of [2,5])variation(k==='momentum'?rule(k,0,.1,126):rule(k),delay)
 for(let n of [10,21,42,63])for(let offset=-1;offset<21;offset++)add('t'+n+'_'+offset,i=>i<0?1:4-ladder(vols[n][i],.15,.25),1,offset)
 const db={vlevel:R.vol.h,dip:R.dip.h,defensive:prevMonth.map(i=>i>=0&&vols[21][i]>=.25&&ndx[i]<=avg[200][i]?2:1)}
+
+// Use the last completed month for the cash decision, even with faster fund rules.
+function adaptiveStep(weak,vol,pe){
+ const turbulent=vol>=.25,expensive=Number.isFinite(pe)&&pe>=32
+ if(weak&&turbulent)return {cash:1,reason:'Weak trend and high volatility'}
+ if(weak)return {cash:.50,reason:'Weak trend'}
+ if(turbulent||expensive)return {cash:.25,reason:turbulent&&expensive?'High volatility and elevated P/E':turbulent?'High volatility':'Elevated P/E'}
+ return {cash:.10,reason:'No active warnings'}
+}
+const adaptive=prevMonth.map(m=>{
+ if(m<199)return {m,cash:.10,reason:'Waiting for price history'}
+ const weak=ndx[m]<=avg[200][m],vol=vols[21][m],pe=valuation(m,3,true)
+ return {m,weak,vol,pe,...adaptiveStep(weak,vol,pe)}
+})
 
 // The reporting-only scenario never feeds the outside capital into strategy targets.
 function combined(path,portfolio,experiment,lo,hi,currency){

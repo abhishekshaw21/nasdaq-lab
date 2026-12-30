@@ -33,6 +33,23 @@ The alternative command is `python3 server.py` in this folder. Python 3.9 or lat
 4. Compare historical periods, review the drawdown chart, filter the 20 base strategies by past losses or browse all 212 settings. The historical loss screen ranks by the lower five- and ten-year CAGR among base rules meeting both drawdown thresholds. The windows overlap, and choices based on these results have hindsight bias.
 5. Export historical rebalances from History. Preferences and balances stay in local browser storage. Use Reset saved inputs to return to the defaults. The offline file and server may have separate browser storage.
 
+## Strategy guide and adaptive cash
+
+The [strategy guide](https://abhishekshaw21.github.io/nasdaq-lab/#guide) explains the 20 base strategies, 104 parameter checks and 88 volatility timing checks. You can search within any group, select a rule and pair it with one of six cash policies. Settings can duplicate the same underlying idea.
+
+**Adaptive cash** is an optional monthly policy. The default remains the fixed reserve. The model compares the Nasdaq-100 close with its 200-session average, checks 21-session annualized volatility and estimates P/E from delayed annual data. It uses the previous month-end information for trades at the first close of the new month.
+
+| Month-end condition | Cash target within experiment |
+| --- | ---: |
+| Above average, volatility below 25% and no elevated P/E signal | 10% |
+| Above average with volatility at least 25% or estimated P/E at least 32 | 25% |
+| At or below average with volatility below 25% | 50% |
+| At or below average with volatility at least 25% | 100% |
+
+A missing P/E skips the valuation trigger. The model reprices eligible December P/E values with constant earnings after a three-month delay. Thresholds are illustrative. A full exit ends when either exit condition clears at month-end. The model can miss rebounds and cannot prevent losses between reviews. Uninvested cash follows your selected currency and yield. The experiment never draws on the outside portfolio.
+
+In **History**, select a cash target change to inspect that date. The CSV includes the signal and cash target. In **Backtest**, compare the same fund rule with adaptive cash, a fixed reserve or no cash.
+
 ## Market data
 
 Select Refresh closes on the local server for an on-demand end-of-day update. There is no streaming or background trading. Prices are from the Yahoo Finance chart endpoint for ^NDX, QQQ, QLD, TQQQ and INR=X. Adjusted prices measure fund performance. No portfolio amounts leave the browser. Yahoo's endpoint can change, rate-limit or revise data. The refresh rejects gaps in saved dates, missing ETF prices, abrupt anomalies and incomplete responses. It uses a conservative 6 p.m. New York cutoff. On failure it keeps the previous snapshot. Weekday freshness warnings may also appear on market holidays.

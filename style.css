@@ -124,3 +124,42 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
  #dayInfo td,#dayInfo th{padding:8px 5px;font-size:11px}
  #dayInfo td .dot{display:none}
 }
+
+/* Strategy guide and monthly cash decisions */
+.configNote{font-size:13px;margin-top:12px}
+.configNote a{text-decoration:none;font-weight:550}
+.cashSteps,.cashReadings,.cashChoices,.ruleSearch,.ruleItem{display:grid;gap:14px}
+.cashSteps{grid-template-columns:repeat(4,1fr);gap:8px}
+.cashSteps>div{padding:14px;background:#f2f6f6;border:1px solid var(--line);border-radius:9px;font-size:13px}
+.cashSteps strong{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:23px;letter-spacing:-.04em;margin:3px 0}
+.cashSteps strong span{font-size:11px;letter-spacing:0}
+.cashSteps .isCurrent{background:#123b43;color:white;border-color:#123b43}
+.cashSteps .isCurrent small,.cashSteps strong span{color:#84e7cd}
+.cashReadings{grid-template-columns:1.2fr 1fr .8fr;margin:17px 0}
+.cashReadings b,.ruleItem small{display:block}
+.adaptive details{font-size:13px;color:#346261}
+.guideStats strong,.ruleFamily h3,.guideSelection .row b{color:var(--green)}
+.guideSelection{border-left:4px solid #098474}
+.guideSelection .muted{margin-top:12px}
+.cashChoices{grid-template-columns:1fr 1fr;gap:10px 26px}
+.cashChoices>div,.ruleItem{border-top:1px solid #e2ebeb;padding:12px 0 0}
+.cashChoices p,.ruleItem{font-size:14px}
+.cashChoices p{margin-bottom:4px}
+.ruleSearch{grid-template-columns:1fr 1fr auto;align-items:end}
+.ruleSearch select{height:40px;width:100%}
+.ruleSearch span{padding-bottom:9px}
+.ruleFamily{margin-top:22px}
+.ruleItem{grid-template-columns:1fr 2fr auto;padding:12px 0;align-items:center}
+.ruleItem small{margin-top:3px;font-size:10px}
+@media(max-width:800px){
+ .cashSteps,.cashReadings{grid-template-columns:1fr 1fr}
+ .cashSteps>div{padding:10px}.cashSteps strong{font-size:20px}
+ .cashReadings>div:first-child{grid-column:1/-1}
+ .ruleSearch,.cashChoices,.ruleItem{grid-template-columns:1fr;gap:8px}
+ .ruleItem button{justify-self:start}
+ .ruleItem small{display:inline-block;margin-left:8px}
+ .ruleSearch input,.ruleSearch select{min-width:0}
+ nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 4px}
+ nav button{font-size:12px;white-space:normal}
+ nav button:nth-child(6){grid-column:span 2;text-align:center}
+}
