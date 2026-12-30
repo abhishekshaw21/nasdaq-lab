@@ -1,6 +1,8 @@
 # Nasdaq Lab
 
-Explore the Nasdaq-100, compare QQQ, QLD and TQQQ, and simulate switching between these funds and cash. The app runs locally using a bundled price snapshot. It neither sends brokerage orders nor requires an AI service.
+[Open Nasdaq Lab](https://abhishekshaw21.github.io/nasdaq-lab/)
+
+Explore the Nasdaq-100, compare QQQ, QLD and TQQQ, and simulate switching between these funds and cash. The app runs in your browser using a bundled price snapshot. It neither sends brokerage orders nor requires an AI service.
 
 | Example allocation | Amount | Share of total |
 | --- | ---: | ---: |
@@ -10,6 +12,12 @@ Explore the Nasdaq-100, compare QQQ, QLD and TQQQ, and simulate switching betwee
 | Cash | ₹10,000 | 2% |
 | Outside the experiment | ₹4,00,000 | 80% |
 | **Total** | **₹5,00,000** | **100%** |
+
+## Publish on GitHub Pages
+
+Each push to `main` runs the calculation tests and publishes a single HTML file with the committed market snapshot. The date at the top shows the last available US close. The public site has no live feed.
+
+For a one-time update, open [Publish Nasdaq Lab](https://github.com/abhishekshaw21/nasdaq-lab/actions/workflows/pages.yml), select **Run workflow** on `main` and check **Fetch fresh market closes for this deployment**. A failed refresh leaves the current site online. This option updates only that deployment. To keep prices across future pushes, run `python3 server.py --fetch` locally and commit the updated `prices.json`.
 
 ## Run locally
 

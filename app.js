@@ -122,18 +122,20 @@ $('form').onsubmit=e=>{
  start=entry();total=amount;cashUnit=$('cu').value;unit=$('unit').value;fee=100*+$('fee').value;rate=+$('rate').value;$('settings').close();render()
 }
 const offline=location.protocol==='file:'
+const hosted=!offline && !['127.0.0.1','localhost'].includes(location.hostname)
 function stamp(){
  let ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
  let hr=+new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'America/New_York'}).format(new Date())
  let expected=new Date(ny+'T00:00:00Z');if(hr<18)expected.setUTCDate(expected.getUTCDate()-1)
  while([0,6].includes(expected.getUTCDay()))expected.setUTCDate(expected.getUTCDate()-1)
  let old=expected.toISOString().slice(0,10)>d[E]
- $('dataLabel').textContent=(offline?'Offline · ':'')+'US close · '+fmt(E)
- if(offline)$('refresh').hidden=true
+ $('dataLabel').textContent=(hosted?'Snapshot · ':offline?'Offline · US close · ':'US close · ')+fmt(E)
+ if(offline || hosted)$('refresh').hidden=true
  if(d[E]>='2027-04-01')$('status').textContent='P/E data end in 2025. Valuation rules fall back to QQQ when an annual reading is missing.'
- if(old)$('status').textContent='Data may be stale. Latest stored session is '+fmt(E)+'. US holidays can also create a gap. '+(offline?'Use the local server to update prices.':'Refresh before relying on the figures.')
+ if(old)$('status').textContent='Data may be stale. Latest stored session is '+fmt(E)+'. US holidays can also create a gap. '+(hosted?'This snapshot updates when the site is republished.':offline?'Use the local server to update prices.':'Refresh before relying on the figures.')
 }
 async function refresh(){
+ if(offline || hosted)return
  const btn=$('refresh');btn.disabled=true;btn.textContent='Updating…';$('status').textContent='Checking five market series. Your portfolio stays in the browser.'
  try{
  const res=await fetch('/refresh',{method:'POST',headers:{'X-Market-Update':'1'}})
