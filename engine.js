@@ -1,60 +1,144 @@
 // Public example balances in INR. Personal edits remain in browser storage.
-const demo=Object.freeze({portfolio:500000, holdings:Object.freeze([80000,5000,5000,10000])})
+const demo=Object.freeze({portfolio:500000,sip:5000,tax:31.2,holdings:Object.freeze([70000,10000,10000,10000])})
 function reserveShare(){return reserve===-1?start[3]/total:reserve/100}
 function target(k,policy,i,limit=cap){
  if(k==='unchanged')return baseline()
+ if(mixes[k])return mixWeights(k,limit)
  const cash=policy==='adaptive'?adaptive[i].cash:policy==='fixed'?reserveShare():policy==='risk'?(3-db.vlevel[i])*.25:policy==='exit'?db.defensive[i]-1:policy==='buy'?(3-db.dip[i])*.1:0
  let w=[0,0,0,cash];w[Math.min(limit,+R[k].h[i])-1]=1-cash;return w
 }
-function simulate(k,policy=mode,lo=a,hi=b,full=true,limit=cap,trace=false){
- const history=[]
- let hold=k==='unchanged',h=hold?null:R[k].h,units=baseline(),w=[1],dd=[0],max=1,top=0,low=0,peak=0,alloc=[0,0,0,0],log=[],s=0,sq=0,turnover=0,events=0,changes=0,fees=0,old=1
- function rebalance(i){
-  let goal=target(k,policy,i,limit),val=sum(units),moved=units.reduce((t,v,j)=>t+Math.abs(v-val*goal[j]),0)/2
-  if(moved<1e-11)return
-  let cost=moved*fee/10000
-  if(i>lo)events++
-  fees+=cost*(unit==='USD'?fx[lo]/fx[i]:1)
-  turnover+=moved/val
-  if(full)log.push([i,goal,moved/val,cost*(unit==='USD'?fx[lo]/fx[i]:1),(val-cost)*(unit==='USD'?fx[lo]/fx[i]:1)])
-  units=goal.map(v=>v*(val-cost))
+// Weights apply to the opening investment and each new deposit, never to existing holdings.
+const mixes={growth:[.7,.1,.1,.1],cash70:[.1,.1,.1,.7]}
+function mixWeights(k,limit){
+ const split=mixes[k].slice()
+ for(let j=limit;j<3;j++){split[limit-1]+=split[j];split[j]=0}
+ return split
+}
+// All deposits have the same sign. Solve future value at the end date using actual days / 365.
+function xirr(flows,endIndex,value){
+ const times=flows.map(([i,amount])=>[(Date.parse(d[endIndex])-Date.parse(d[i]))/31536000000,amount])
+ const fv=logRate=>times.reduce((s,[t,amt])=>s+amt*Math.exp(logRate*t),0)
+ if(!(value>fv(-700))||!times.some(([t])=>t>0))return null
+ let left=-700,right=1
+ while(right<700&&fv(right)<value)right*=2
+ for(let r=0;r<64;r++){
+  const mid=(left+right)/2
+  if(fv(mid)>value)right=mid
+  else left=mid
  }
- // Archive actual before/after holdings only when the history view requests them.
- function archive(i,before){
-  const mult=total*(unit==='USD'?1/fx[i]:1)
-  const after=units.map(x=>x*mult),value=sum(after),weights=after.map(x=>x/value)
-  const last=log.at(-1),trade=last?.[0]===i
-  const cost=trade?last[3]*total/(unit==='USD'?fx[lo]:1):0
-  const review=hold?false:i===lo||first[i]||(R[k].pace!=='Hold'&&R[k].signal(i)!==R[k].signal(i-1))
-  const signal=hold||R[k].pace==='Hold'?null:R[k].signal(i)
-  const prev=before.map(x=>x*mult),pre=sum(prev)
-  const current=hold?weights:target(k,policy,i,limit)
-  const kind=i===lo?'Entry':i===hi?'Final close':!trade?(review?'No change':'Held'):
-    current.some((v,j)=>v>0&&before[j]===0||v===0&&before[j]>0)?'Switch':'Rebalance'
-  history.push({i,signal,review,kind,trade,prev,pre,after,weights,value,cost,goal:current,turn:trade?last[2]:0})
+ return Math.expm1((left+right)/2)
+}
+// Each lot records fractional adjusted units and their INR entry price.
+// Gains and losses within one ETF sale are netted. Separate sales receive no loss credit.
+function fifoGain(lots,proceeds,price,consume=false){
+ let remain=proceeds/price,gain=0
+ for(const lot of lots){
+  if(remain<=0)break
+  const qty=Math.min(remain,lot.qty)
+  gain+=qty*(price-lot.price)
+  remain-=qty
+  if(consume)lot.qty-=qty
  }
- if(!hold)rebalance(lo)
- if(trace)archive(lo,baseline())
- for(let i=lo+1;i<=hi;i++){
-  let v=sum(units),fxr=fx[i]/fx[i-1]
-  for(let j=0;j<4;j++){
-   alloc[j]+=units[j]/v
-   units[j]*=j===3?((1+rate/100)**days[i])*(cashUnit==='USD'?fxr:1):p[i][j]/p[i-1][j]*fxr
+ if(consume)while(lots.length&&lots[0].qty<=1e-18)lots.shift()
+ return Math.max(0,gain)
+}
+function simulate(k,policy=mode,lo=a,hi=b,full=true,limit=cap,trace=false,settings={}){
+ const monthly=(settings.sip||0)/total,taxRate=(settings.tax||0)/100
+ const hold=k==='unchanged'||!!mixes[k],h=hold?null:R[k].h,initial=hold?target(k,policy,lo,limit):baseline()
+ const history=[],log=[],flows=[[lo,1]],lots=[[],[],[]],w=[],dd=[],balances=[],alloc=[0,0,0,0]
+ const conversion=i=>unit==='USD'?fx[lo]/fx[i]:1
+ const quote=(i,j)=>p[i][j]*fx[i]
+ let units=initial.slice(),events=0,changes=0,fees=0,taxes=0,paid=1,turnover=0,twr=1,old=1
+ let max=1,low=0,peak=0,top=0,s=0,sq=0
+ function updateLots(i,before,after){
+  for(let j=0;j<3;j++){
+   const price=quote(i,j),change=after[j]-before[j]
+   if(change>0)lots[j].push({qty:change/price,price})
+   if(change<0)fifoGain(lots[j],-change,price,true)
+   if(after[j]===0)lots[j]=[]
   }
-  const before=trace?units.slice():null
-  if(!hold&&i<hi&&(first[i]||Math.min(limit,+h[i])!==Math.min(limit,+h[i-1]))){
-   if(Math.min(limit,+h[i])!==Math.min(limit,+h[i-1])&&units[3]<sum(units)-1e-10&&target(k,policy,i,limit)[3]<1)changes++
-   rebalance(i)
-  }
-  if(trace)archive(i,before)
-  let last=sum(units)*(unit==='USD'?fx[lo]/fx[i]:1),g=last/old-1;old=last
-  w.push(last);s+=g;sq+=g*g
-  if(last>max){max=last;top=i-lo}
-  dd.push(last/max-1);if(dd.at(-1)<dd[low]){low=i-lo;peak=top}
  }
- let n=hi-lo,cagr=w[n]**(1/yr(lo,hi))-1,rec=w.findIndex((v,i)=>i>low&&v>=w[peak]),maxdd=dd[low]
- alloc=alloc.map(x=>x/n)
- return {k,policy,history,w,dd,peak,low,rec,cagr,maxdd,calmar:maxdd<-1e-10?cagr/-maxdd:null,vol:Math.sqrt(Math.max(0,(sq-s*s/n)/(n-1)*252)),alloc,log,events,changes,fees,turnover,lev:alloc[0]+2*alloc[1]+3*alloc[2],end:w[n],name:hold?'Untouched experiment':effectiveName(k,limit)}
+ function taxable(i,goal,net){
+  let gains=0
+  for(let j=0;j<3;j++){
+   const sales=units[j]-goal[j]*net
+   if(sales>0)gains+=fifoGain(lots[j],sales,quote(i,j))
+  }
+  return gains
+ }
+ updateLots(lo,[0,0,0],units)
+ for(let i=lo;i<=hi;i++){
+  if(i>lo){
+   const prev=sum(units),fxr=fx[i]/fx[i-1]
+   for(let j=0;j<4;j++){
+    alloc[j]+=units[j]/prev
+    units[j]*=j===3?((1+rate/100)**days[i])*(cashUnit==='USD'?fxr:1):p[i][j]/p[i-1][j]*fxr
+   }
+  }
+  const before=units,pre=sum(before),mult=conversion(i),deposit=i>lo&&first[i]?monthly:0
+  const switched=!hold&&i>lo&&Math.min(limit,+h[i])!==Math.min(limit,+h[i-1])
+  const rebalance=!hold&&(i===lo||i<hi&&(first[i]||switched))
+  const goal=hold?initial:target(k,policy,i,limit)
+  let moved=0,cost=0,tax=0,gain=0
+  if(deposit){flows.push([i,deposit*mult]);paid+=deposit*mult}
+  if(rebalance){
+   const gross=pre+deposit
+   // Use fresh money before selling. Charge the switch fee only on existing capital moved.
+   moved=sum(before.map((v,j)=>Math.max(0,v-goal[j]*gross)))
+   if(moved<1e-12)moved=0
+   cost=moved*fee/10000
+   const available=gross-cost
+   // Selling to pay tax can realize further gains. Solve for the investable balance.
+   if(taxRate&&taxable(i,goal,available)>1e-14){
+    let left=0,right=available
+    for(let step=0;step<48;step++){
+     const mid=(left+right)/2
+     if(mid+taxRate*taxable(i,goal,mid)>available)right=mid
+     else left=mid
+    }
+    tax=available-(left+right)/2
+   }
+   gain=taxable(i,goal,available-tax)
+   if(moved||deposit)units=goal.map(v=>v*(available-tax))
+   if(i>lo&&moved)events++
+   if(switched&&before[3]<pre-1e-10&&goal[3]<1)changes++
+  }else if(deposit){
+   units=before.map((v,j)=>v+deposit*goal[j])
+  }
+  const trade=!!(moved||deposit)
+  if(trade){
+   updateLots(i,before,units)
+   taxes+=tax*mult;fees+=cost*mult;turnover+=moved/pre
+   if(full)log.push([i,goal,moved/pre,cost*mult,sum(units)*mult])
+  }
+  const last=sum(units)*mult
+  if(trace){
+   const factor=mult*total/(unit==='USD'?fx[lo]:1)
+   const review=i===lo||!!deposit||(!hold&&(first[i]||R[k].pace!=='Hold'&&R[k].signal(i)!==R[k].signal(i-1)))
+   const signal=hold||R[k].pace==='Hold'?null:R[k].signal(i)
+   const kind=i===lo?'Entry':moved?(switched?'Switch':'Rebalance'):deposit?'SIP':i===hi?'Final close':review?'No change':'Held'
+   history.push({i,signal,review,kind,trade,prev:before.map(x=>x*factor),pre:pre*factor,after:units.map(x=>x*factor),
+    weights:units.map(x=>x/sum(units)),value:sum(units)*factor,cost:cost*factor,tax:tax*factor,gain:gain*factor,
+    deposit:deposit*factor,goal,turn:moved/pre})
+  }
+  // Contributions arrive at the close. Exclude them from investment returns and drawdowns.
+  const growth=(last-deposit*mult)/old
+  twr*=growth;old=last
+  if(i>lo){s+=growth-1;sq+=(growth-1)**2}
+  w.push(twr);balances.push(last)
+  if(twr>max){max=twr;top=i-lo}
+  dd.push(twr/max-1)
+  if(dd.at(-1)<dd[low]){low=i-lo;peak=top}
+ }
+ const n=hi-lo,end=balances[n],rec=w.findIndex((v,i)=>i>low&&v>=w[peak]),maxdd=dd[low]
+ const exitTax=taxRate*taxable(hi,[0,0,0,1],0)*conversion(hi)
+ const exitCost=sum(units.slice(0,3))*fee/10000*conversion(hi),net=end-exitTax-exitCost
+ const mean=alloc.map(x=>x/n)
+ const cagr=twr**(1/yr(lo,hi))-1
+ return {k,policy,cagr,calmar:dd[low]<-1e-10?cagr/-dd[low]:null,history,w,balances,dd,peak,low,rec,maxdd,alloc:mean,log,events,changes,fees,turnover,end,
+  flows,paid,taxes,exitTax,exitCost,net,xirr:xirr(flows,hi,end),netXirr:xirr(flows,hi,net),
+  weights:units.map(x=>x/sum(units)),vol:Math.sqrt(Math.max(0,(sq-s*s/n)/(n-1)*252)),
+  lev:mean[0]+2*mean[1]+3*mean[2],name:hold?'Untouched experiment':effectiveName(k,limit)}
 }
 
 // All observations are closing prices. An execution uses at most the preceding close.
@@ -159,14 +243,17 @@ const adaptive=prevMonth.map(m=>{
 })
 
 // The reporting-only scenario never feeds the outside capital into strategy targets.
-function combined(path,portfolio,experiment,lo,hi,currency){
+function combined(path,portfolio,experiment,lo,hi,currency,monthly=0){
  const outside=portfolio-experiment
- let high=portfolio,expHigh=experiment,loss=0,expLoss=0,end=portfolio,value=experiment
+ let high=1,expHigh=1,loss=0,expLoss=0,prev=experiment,account=1,experimentIndex=1
  for(let i=0;i<path.length;i++){
-  value=experiment*path[i]*(currency==='USD'?fx[lo+i]/fx[lo]:1)
-  end=outside+value
-  expHigh=Math.max(expHigh,value);high=Math.max(high,end)
-  loss=Math.min(loss,end/high-1);expLoss=Math.min(expLoss,value/expHigh-1)
+  const value=experiment*path[i]*(currency==='USD'?fx[lo+i]/fx[lo]:1)
+  const inflow=i&&first[lo+i]?monthly:0
+  experimentIndex*=(value-inflow)/prev
+  account*=(outside+value-inflow)/(outside+prev)
+  expHigh=Math.max(expHigh,experimentIndex);high=Math.max(high,account)
+  loss=Math.min(loss,account/high-1);expLoss=Math.min(expLoss,experimentIndex/expHigh-1)
+  prev=value
  }
- return {end,experiment:value,cagr:(end/portfolio)**(1/yr(lo,hi))-1,loss,expCagr:(value/experiment)**(1/yr(lo,hi))-1,expLoss}
+ return {end:outside+prev,experiment:prev,cagr:account**(1/yr(lo,hi))-1,loss,expCagr:experimentIndex**(1/yr(lo,hi))-1,expLoss}
 }

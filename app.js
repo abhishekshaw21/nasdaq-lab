@@ -4,6 +4,12 @@ function table(head,body){return '<div class="scroll"><table><thead><tr>'+head.m
 const cell=v=>'<td>'+v+'</td>',tr=v=>'<tr>'+v.map(cell).join('')+'</tr>',legend=(i,v)=>'<span><i class="dot" style="background:'+colors[i]+'"></i>'+v+'</span>';
 // The research engine retains every tested rule. Only complete strategies appear in the UI.
 const strategies=[
+ {id:'growth',name:'70% QQQ mix',fund:'growth',cash:'drift',label:'70 / 10 / 10 / 10',
+  summary:'Put 70% into QQQ and 10% each into QLD, TQQQ and cash.',
+  risk:'Leveraged ETFs can grow to dominate the portfolio and amplify losses.'},
+ {id:'cash70',name:'70% cash mix',fund:'cash70',cash:'drift',label:'10 / 10 / 10 / 70',
+  summary:'Put 10% into each ETF and leave 70% in cash.',
+  risk:'Cash can dilute returns. Its share can fall far below 70% over time.'},
  {id:'steady',name:'Steady QQQ',fund:'QQQ',cash:'fixed',label:'One ETF',
   summary:'Keep a fixed share in cash and invest the rest in QQQ.',
   risk:'QQQ still falls when the Nasdaq-100 falls.'},
@@ -14,7 +20,7 @@ const strategies=[
   summary:'Use the same ETF switches and raise cash when valuations are high or markets weaken.',
   risk:'A temporary exit can miss the start of a rebound.'}
 ]
-const defaultStrategy=strategies.find(s=>s.id==='switch')
+const defaultStrategy=strategies[0]
 const selected=()=>strategies.find(s=>s.fund===focusKey&&s.cash===mode)
 const strategyOptions=()=>strategies.map(s=>[s.id,s.name])
 function chooseStrategy(id){
@@ -23,7 +29,8 @@ function chooseStrategy(id){
  focusKey=s.fund
  mode=s.cash
  timelineState.date=null
- if(comp===id)comp='unchanged'
+ if(mixes[s.fund])comp=id==='growth'?'cash70':'growth'
+ else if(comp===id)comp='unchanged'
  $('migration').hidden=true
 }
 function effectiveName(k,limit){
@@ -31,12 +38,13 @@ function effectiveName(k,limit){
  return n>limit?k+' → '+tick[limit-1]+' (capped)':R[k].name
 }
 function replay(s,lo,hi,trace=false){
- const result=simulate(s.fund,s.cash,lo,hi,trace,cap,trace)
+ const result=simulate(s.fund,s.cash,lo,hi,trace,cap,trace,{sip,tax:saleTax})
  result.name=s.name
  result.id=s.id
  return result
 }
 function fundExplanation(s){
+ if(mixes[s.fund])return 'Start in the displayed mix and use it again for each SIP. Never sell existing units to restore the percentages.'
  if(s.fund==='QQQ')return 'At each monthly review, invest the non-cash share in QQQ (1×).'
  return 'Use the size of Nasdaq-100 price swings over the past 21 trading days. Below 15% annualized volatility, use TQQQ (3×). From 15% to under 25%, use QLD (2×). At 25% or more, use QQQ (1×).'+(cap<3?' Your '+cap+'× fund limit replaces higher multiples.':'')
 }
@@ -45,6 +53,7 @@ function reserveLabel(){
  return pct(cash,Number.isInteger(cash*100)?0:1)
 }
 function cashExplanation(s){
+ if(mixes[s.fund])return 'Cash earns the selected yield. Its share changes as the ETFs move.'
  if(s.cash==='fixed')return 'Reset cash to '+reserveLabel()+' of the experiment each month.'
  return 'Start with 10% cash. Above the 200-day average, raise it to 25% if estimated P/E reaches 32 or volatility reaches 25%. At or below the average, hold 50% cash, rising to 100% if volatility is also at least 25%. Reinvest when either exit condition clears at month-end.'
 }
@@ -54,7 +63,7 @@ function strategyCard(s){
  return `<article class="panel strategyCard ${active?'selected':''}">
  <div class="row"><small>${s.label}</small>${active?'<span class="pill">Selected</span>':''}</div>
  <h2>${s.name}</h2><p>${s.summary}</p>
- <div class="modelTarget"><small>Target · ${fmt(E)}</small>
+ <div class="modelTarget"><small>${mixes[s.fund]?'Opening and SIP split':'Target · '+fmt(E)}</small>
  <div class="bar" aria-hidden="true">${weights.map((w,i)=>w?`<i style="width:${w*100}%;background:${timelineInk[i]}"></i>`:'').join('')}</div>
  <b>${labels.join(' · ')}</b></div>
  <details><summary>How it works</summary><p>${fundExplanation(s)}</p><p>${cashExplanation(s)}</p>
@@ -64,82 +73,96 @@ function strategyCard(s){
  </article>`
 }
 function strategyPage(){
- const month=prevMonth[E]
- const reason=cap===1?'Your 1× limit restricts both strategies to QQQ.':vols[21][month]>=.25?'At the '+fmt(month)+' review, volatility was '+pct(vols[21][month])+', meeting the 25% threshold for using QQQ.':''
- const same=reason&&reserveShare()<1
- return `<div class="row title"><div><h1>Three ways to invest</h1>
- <p class="muted">Choose what changes each month. The model checks the month-end close and trades at the next close.</p></div>
+ return `<div class="row title"><div><h1>Five strategies</h1><p class="muted">Mixes list QQQ, QLD, TQQQ and cash in that order. Each test starts with ${rupees(total)}.</p></div>
  <button onclick="edit()">Edit portfolio</button></div>
- <div class="strategyCards">${strategies.map(strategyCard).join('')}</div>
- ${same?`<p class="muted"><b>Why do the first two match?</b> ${reason} Steady QQQ always uses QQQ. Adjust leverage can switch at future reviews if the fund limit allows it.</p>`:''}
  ${comparisonTable()}
- <div class="row historyBanner"><div><b>${selected().name}</b><div class="muted">See how the monthly decisions affected your experiment over time.</div></div><button class="apply" onclick="go(1)">Explore backtest →</button></div>`
+ <div class="row title"><h2>Invest each deposit and let it grow</h2><span class="muted">No sales to restore weights</span></div>
+ <div class="strategyCards passive">${strategies.filter(s=>mixes[s.fund]).map(strategyCard).join('')}</div>
+ <div class="row title"><h2>Rebalance monthly</h2><span class="muted">Month-end signal · trade at the next close</span></div>
+ <div class="strategyCards">${strategies.filter(s=>!mixes[s.fund]).map(strategyCard).join('')}</div>
+ <div class="row historyBanner"><div><b>${selected().name}</b><div class="muted">Explore the portfolio, contributions and taxes over time.</div></div><button class="apply" onclick="go(1)">Explore backtest →</button></div>`
+}
+let compareYears=5
+function comparePeriod(n){
+ compareYears=n
+ $('results').outerHTML=comparisonTable()
 }
 function comparisonTable(){
- const fixed=reserveLabel()
- const body=strategies.map(s=>{
-  const five=replay(s,C,E),ten=replay(s,B,E)
-  return '<tr class="'+(s===selected()?'active':'')+'">'+[s.name,pct(five.cagr),pct(five.maxdd),pct(ten.cagr),pct(ten.maxdd)].map(cell).join('')+'</tr>'
- }).join('')
- return `<section class="panel comparison"><h2>How did they perform?</h2>
- <p class="muted">${unit} returns through ${fmt(E)} · ${cap}× fund limit · ${fixed} fixed reserve for the first two strategies. Adaptive cash sets its own reserve.</p>
- ${table(['Strategy','5y annual return','5y worst fall','10y annual return','10y worst fall'],body)}
- <p class="muted">Annual return shows compound growth per year. Worst fall measures the largest decline from a previous high. The two periods overlap. Historical results do not predict future returns.</p></section>`
+ const lo=compareYears===5?C:B,results=strategies.map(s=>replay(s,lo,E))
+ const value=x=>currencyAmount(x,lo)
+ const body=results.map(z=>'<tr class="'+(z.id===selected().id?'active':'')+'"><td><button data-result="'+z.id+'" onclick="chooseStrategy(this.dataset.result);period=compareYears===5?0:1;go(1)">'+z.name+'</button></td>'+
+ [value(z.end),value(z.net),'<b>'+pct(z.netXirr)+'</b>',pct(z.maxdd),pct(z.weights[3],1)].map(cell).join('')+'</tr>').join('')
+ const [growth,cash]=results
+ return `<section class="panel comparison" id="results">
+ <div class="row"><h2>Returns after tax</h2><div class="yearSwitch">${[5,10].map(n=>`<button aria-pressed="${compareYears===n}" onclick="comparePeriod(${n})">${n} years</button>`).join('')}</div></div>
+ <p class="muted">${fmt(lo)} – ${fmt(E)} · ${value(growth.paid)} contributed · ${rupees(sip)} monthly SIP · ${saleTax}% tax on realized gains · ${rate}% ${cashUnit} cash yield</p>
+ ${table(['Strategy','Held value','After sale','Net XIRR','Worst fall','End cash'],body)}
+ <p class="mixNote"><b>Ending cash</b> · The 70% cash mix ended with ${pct(cash.weights[3],1)} in cash. The 70% QQQ mix ended with ${pct(growth.weights[3],1)}. The split applies only at entry and to new deposits.</p>
+ <p class="muted">Select a strategy to inspect it. Held value includes taxes paid during the test. After sale deducts the remaining tax and ${fee/100}% selling cost. Net XIRR is the annualized return after that sale, accounting for each deposit date. Worst fall excludes new money and the hypothetical exit. ${cap<3?'The '+cap+'× cap redirects higher ETF weights into '+tick[cap-1]+' in both mixes.':''}</p></section>`
 }
 function chart(z,m){
  let cv=$('chart'),ctx=cv.getContext('2d'),W=cv.clientWidth,H=cv.clientHeight,L=48,F=W-13,T=16,Y=H-28,scale=window.devicePixelRatio||1;cv.width=W*scale;cv.height=H*scale;ctx.scale(scale,scale)
- let vals=[m,z].map(q=>draw?q.dd:q.w.map(Math.log)),mn=Math.min(...vals.flat()),mx=Math.max(mn+.00001,...vals.flat()),xx=i=>L+i/(b-a)*(F-L),yy=v=>Y-(v-mn)/(mx-mn)*(Y-T);
+ let vals=[m,z].map(q=>draw?q.dd:q.balances.map(Math.log)),mn=Math.min(...vals.flat()),mx=Math.max(mn+.00001,...vals.flat()),xx=i=>L+i/(b-a)*(F-L),yy=v=>Y-(v-mn)/(mx-mn)*(Y-T);
  function paint(index){
  ctx.clearRect(0,0,W,H);ctx.font='11px -apple-system, sans-serif';ctx.textAlign='right';ctx.fillStyle='#577079'
  for(let i=0;i<=5;i++){let v=mn+(mx-mn)*i/5,y=yy(v);ctx.fillText(draw?pct(v,0):Math.exp(v).toFixed(mx<1?2:1)+'×',L-7,y+4);ctx.strokeStyle='#e1e8e7';ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(F,y);ctx.stroke()}
  let n=Math.min(10,Math.floor((F-L)/70));for(let j=0;j<=n;j++){let i=Math.round((b-a)*j/n);ctx.textAlign=j===0?'left':j===n?'right':'center';ctx.fillText(d[a+i].slice(0,7),xx(i),Y+21)}
  vals.forEach((arr,j)=>{ctx.beginPath();ctx.strokeStyle=colors[1-j];ctx.lineWidth=j?2:1.55;arr.forEach((v,i)=>ctx.lineTo(xx(i),yy(v)));ctx.stroke()})
  ctx.lineWidth=1
- if(index!=null){let x=xx(index);ctx.strokeStyle='#56757d99';ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,Y);ctx.stroke();let t=$('tip');t.hidden=false;t.innerHTML=fmt(a+index)+'<br>'+[z,m].map(q=>q.name+' &nbsp; '+(draw?pct(q.dd[index]):money(q.w[index]))).join('<br>');t.style.left=Math.max(0,Math.min(W-t.offsetWidth,x+(x>W/2?-t.offsetWidth-8:9)))+'px'}
+ if(index!=null){let x=xx(index);ctx.strokeStyle='#56757d99';ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,Y);ctx.stroke();let t=$('tip');t.hidden=false;t.innerHTML=fmt(a+index)+'<br>'+[z,m].map(q=>q.name+' &nbsp; '+(draw?pct(q.dd[index]):money(q.balances[index]))).join('<br>');t.style.left=Math.max(0,Math.min(W-t.offsetWidth,x+(x>W/2?-t.offsetWidth-8:9)))+'px'}
  }
  paint();cv.onpointermove=e=>paint(Math.max(0,Math.min(b-a,Math.round((e.clientX-cv.getBoundingClientRect().left-L)/(F-L)*(b-a)))));cv.onpointerleave=()=>{$('tip').hidden=true;paint()}
 }
 function breakdown(z,m){
  let stops=[a];for(let i=a+1;i<=b;i++)if(i===b||d[i].slice(0,4)!==d[i+1].slice(0,4))stops.push(i)
  let years=stops.slice(1).map((i,j)=>d[i].slice(0,4)+(j===0||i===b?'*':''))
- return '<div class="panel"><h2>Returns by calendar year</h2><p class="muted">Asterisks mark the period boundaries. A partial year can be just a few sessions.</p>'+table(['Strategy',...years],rows.map(q=>'<tr class="'+(q.id===z.id?'active':'')+'"><td>'+q.name+'</td>'+stops.slice(1).map((s,i)=>{let r=q.w[s-a]/q.w[stops[i]-a]-1;return '<td style="background:rgba('+(r<0?'209,86,46':'22,164,131')+','+Math.min(.34,.03+Math.abs(r)*.34)+')">'+pct(r,1)+'</td>'}).join('')+'</tr>').join(''))+'</div>'
+ return '<div class="panel"><h2>Returns by calendar year</h2><p class="muted">Returns exclude new deposits. Asterisks mark the period boundaries. A partial year can be just a few sessions.</p>'+table(['Strategy',...years],rows.map(q=>'<tr class="'+(q.id===z.id?'active':'')+'"><td>'+q.name+'</td>'+stops.slice(1).map((s,i)=>{let r=q.w[s-a]/q.w[stops[i]-a]-1;return '<td style="background:rgba('+(r<0?'209,86,46':'22,164,131')+','+Math.min(.34,.03+Math.abs(r)*.34)+')">'+pct(r,1)+'</td>'}).join('')+'</tr>').join(''))+'</div>'
 }
 function method(){
- return `<div class="panel"><h2>What the model tests</h2>
-<p>Compare the <a href="#strategies">three strategies</a> using the same starting balances and costs. Steady QQQ keeps one ETF. Adjust leverage switches ETFs using volatility. Both restore your fixed cash reserve each month. Adaptive cash uses the same ETF signal and varies its reserve from 10% to 100%.</p>
-<p>The example puts ₹1 lakh of a ₹5 lakh portfolio into the experiment and holds ₹4 lakh constant outside it. The initial ₹10,000 cash sets a 10% reserve unless you change it in Edit portfolio. The default strategy can put the other 90% in a 3× fund, giving roughly 2.7× daily exposure. Lowering the fund limit restricts the ETFs used by the strategies. Large losses remain possible. The untouched benchmark keeps your original holdings.</p>
-<p>The five- and ten-year windows end at the latest available close. Each starts on the first session on or after the anniversary. Their overlap means they are not independent evidence. The results are historical and do not forecast future returns.</p></div>
-<div class="panel"><h2>How trades and cash work</h2><ul>
-<li>Each balance is a hypothetical starting value in rupees. The untouched experiment holds those positions with no trades and lets their weights drift. Other rules start at the first close using the signal available by then. Entry costs apply only to changed positions. At the last close, the simulation values holdings without an exit trade. The separate snapshot applies the scheduled weights to your entered balances before costs.</li>
-<li>Signals use Nasdaq-100 (NDX) closing prices and simple moving averages. The running high begins in March 2010. Volatility is the sample standard deviation of daily simple returns times √252, over 21 sessions. A monthly signal uses the last trading close of each month and trades at the next session’s close. Market moves on the execution day belong to the old holdings.</li>
-<li>Cash targets reset on the first trading close each month. Between reviews the percentage can drift. A fixed reserve sets a percentage of the experiment, so its value in rupees changes. The cash rate is a constant annual effective assumption, compounded by calendar days. An INR reserve stays in rupees. A USD reserve earns the selected rate in dollars and also fluctuates with USD/INR.</li>
-<li>The default 0.10% cost is charged on the amount reallocated, computed as half the absolute changes across all four weights times portfolio value. A complete switch costs 0.10% at the default rate. Costs reduce investable value proportionally. Turnover sums those moved fractions. Rebalances count trades after entry, including reserve resets. The cost total sums direct costs without compounding. Taxes, withholding, remittance expenses, separate FX spreads and extra market impact are excluded. Fractional holdings are assumed.</li>
-<li>Portfolio returns include daily ETF adjusted closes and currency changes. USD display divides the initial rupee investment by the starting exchange rate and converts daily values at that day's rate. CAGR annualizes by elapsed days divided by 365.2425. Maximum drawdown uses daily closes relative to the preceding peak, including original capital. Average exposure weights each ETF by its daily multiple, cash by zero. Portfolio volatility uses annualized daily sample standard deviation.</li>
-</ul></div>
+ return `<div class="panel"><h2>How the five strategies work</h2>
+<p>The two no-rebalancing strategies start with the full experiment already in their stated mix. Each new monthly SIP uses the same percentages. The portfolio can drift. These tests involve no sales until the optional exit. The original holdings benchmark applies the same approach to your entered mix.</p>
+<p>The three monthly strategies start with the entered holdings at an assumed cost basis equal to their opening values. They apply the scheduled allocation on entry and use fresh SIP money before selling to rebalance. Month-end decisions take effect at the next trading close. Open <a href="#strategies">Strategies</a> for the rules. A lower fund limit redirects any weight above the cap to the highest allowed fund, including in the two fixed mixes. The untouched benchmark has no cap.</p>
+<p>Only the experiment receives deposits and participates in trades. In the full portfolio example the outside amount stays constant in INR. The volatility signal can select TQQQ for most of the experiment, so losses can be substantial.</p></div>
+<div class="panel"><h2>SIP and return calculations</h2>
+<p>The monthly SIP arrives at the first trading close of each later calendar month, starting the month after entry. The deposit earns returns from the next session. The last close has no rebalance. Cash accrues the selected effective annual yield by calendar days. USD cash also changes with USD/INR.</p>
+<p><a href="https://support.microsoft.com/en-us/excel/functions/xirr-function">XIRR</a> annualizes dated contributions and the final value on a 365-day basis. Each USD contribution uses the exchange rate on its own date. Net XIRR uses the proceeds after a hypothetical sale of all ETFs. Drawdowns and calendar returns chain daily investment returns after removing contributions. They include taxes and fees paid during the test and exclude the optional exit. The five- and ten-year windows overlap.</p></div>
+<div class="panel"><h2>Tax and costs</h2>
+<p>The default 31.2% is an editable scenario assumption. On each ETF sale the model takes the oldest purchases first (FIFO), subtracts their INR cost from INR proceeds and taxes any positive gain immediately. Losses in another sale give no credit. The simulation funds taxes from the experiment. No tax is charged on unsold appreciation or deposits.</p>
+<p>The switch charge applies to existing capital moved after using new contributions. No fee is charged on new deposits. The optional exit charges the same rate on ETF proceeds. Transaction charges do not reduce taxable gains. The model uses fractional holdings and adjusted prices, which treat distributions as reinvested. It excludes separate dividend and interest taxes, tax bands, holding-period rules, loss offsets, withholding, remittance costs and currency spreads. These are illustrative results, not a tax calculation for filing.</p></div>
 <div class="panel"><h2>Data sources</h2><p>The study uses adjusted prices from Yahoo Finance for <a href="https://finance.yahoo.com/quote/QQQ/history/">QQQ</a>, <a href="https://finance.yahoo.com/quote/QLD/history/">QLD</a> and <a href="https://finance.yahoo.com/quote/TQQQ/history/">TQQQ</a>, plus <a href="https://finance.yahoo.com/quote/%5ENDX/history/">NDX closes</a> and <a href="https://finance.yahoo.com/quote/INR%3DX/history/">USD/INR</a>. Missing FX observations use the last available matched rate, up to five calendar days. Adjusted prices incorporate distributions and fund expenses. <a href="https://www.proshares.com/our-etfs/leveraged-and-inverse/qld">QLD</a> and <a href="https://www.proshares.com/our-etfs/leveraged-and-inverse/tqqq">TQQQ</a> target daily multiples. Longer-term results depend on the return path.</p>
 <p>Adaptive cash uses December P/E readings from <a href="https://siblisresearch.com/data/nasdaq-100-pe-ratio/">Siblis Research</a> for 2016–25, available to the model from 31 March of the following year. The estimate holds earnings constant and updates the price. Missing readings skip the valuation trigger. Historical publication dates and revisions cannot be verified.</p>
 <p>The browser computes fund signals from the saved market history. The browser recalculates portfolio values locally from those signals and prices. A local server can refresh the daily history. There is no AI inference or trading link.</p></div>`
 }
 const periods=[['Last 5 years',C,E],['Last 10 years',B,E],['Earlier 5 years',B,C],['2022 · Bear market',d.indexOf('2021-12-31'),d.indexOf('2022-12-30')],['2023 · Rebound',d.indexOf('2022-12-30'),d.indexOf('2023-12-29')],['2020 · Covid shock',d.indexOf('2019-12-31'),d.indexOf('2020-12-31')]];
-let page=0,period=0,unit='INR',fee=10,focusKey=defaultStrategy.fund,comp='unchanged',draw=false,rows=[],a=C,b=E,mode=defaultStrategy.cash,reserve=-1,rate=0,cashUnit='INR',start=[...demo.holdings],total=start.reduce((x,y)=>x+y,0),whole=demo.portfolio,chosen,other
+let sip=demo.sip,saleTax=demo.tax
+let page=0,period=0,unit='INR',fee=10,focusKey=defaultStrategy.fund,comp='cash70',draw=false,rows=[],a=C,b=E,mode=defaultStrategy.cash,reserve=-1,rate=0,cashUnit='INR',start=[...demo.holdings],total=start.reduce((x,y)=>x+y,0),whole=demo.portfolio,chosen,other
 const sum=xs=>xs.reduce((t,x)=>t+x,0),pct=(v,n=2)=>v==null||!Number.isFinite(v)?'—':(100*v).toFixed(n)+'%', rupees=x=>'₹'+x.toLocaleString('en-IN',{maximumFractionDigits:2}), fmt=i=>new Date(d[i]+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const money=x=>unit==='USD'?'$'+(x*total/fx[a]).toLocaleString('en-US',{maximumFractionDigits:0}):x*total>=1e7?'₹'+(x*total/1e7).toFixed(2)+' cr':x*total>=1e5?'₹'+(x*total/1e5).toFixed(2)+' lakh':rupees(x*total);
+const currencyAmount=(x,lo)=>unit==='USD'?'$'+(x*total/fx[lo]).toLocaleString('en-US',{maximumFractionDigits:0}):rupees(Math.round(x*total))
 const baseline=()=>start.map(x=>x/total)
 const $=k=>document.getElementById(k),colors=['#007b6a','#476abb','#b56421','#9253a5'],fundColors=['#67dcb8','#8eadff','#ffb178','#aebfc4'],tick=['QQQ','QLD','TQQQ','Cash']
 let cap=3
-const storeKey='nasdaqLab.demo.v2',legacyKey='nasdaqLab.demo.v1'
+const storeKey='nasdaqLab.demo.v3',legacyKey='nasdaqLab.demo.v2'
 function persist(){
- try{localStorage.setItem(storeKey,JSON.stringify({start,whole,cap,fee,focusKey,mode,reserve,rate,cashUnit,unit,period}))}
+ try{localStorage.setItem(storeKey,JSON.stringify({start,whole,cap,fee,sip,saleTax,focusKey,mode,reserve,rate,cashUnit,unit,period}))}
  catch(e){$('saveNote').textContent='Browser storage blocked. Settings will last for this tab only.'}
 }
 function restore(){
  try{
- const saved=localStorage.getItem(storeKey)??localStorage.getItem(legacyKey)
+ const current=localStorage.getItem(storeKey)
+ const saved=current??localStorage.getItem(legacyKey)??localStorage.getItem('nasdaqLab.demo.v1')
  const v=JSON.parse(saved)
  if(!v||!Array.isArray(v.start)||v.start.length!==4||!v.start.every(n=>Number.isFinite(n)&&n>=0&&n<=1e12)||!sum(v.start))return
- if(![1,2,3].includes(v.cap)||!all.includes(v.focusKey)||!['fixed','adaptive','none','risk','exit','buy'].includes(v.mode)||![v.unit,v.cashUnit].every(x=>['INR','USD'].includes(x)))return
+ if(![1,2,3].includes(v.cap)||!(all.includes(v.focusKey)||Object.hasOwn(mixes,v.focusKey))||!['fixed','adaptive','none','risk','exit','buy','drift'].includes(v.mode)||![v.unit,v.cashUnit].every(x=>['INR','USD'].includes(x)))return
  if(![v.fee,v.rate,v.reserve,v.period].every(Number.isFinite)||v.fee<0||v.fee>500||v.rate<0||v.rate>30||v.reserve< -1||v.reserve>100||!periods[v.period])return
  ;({start,cap,fee,focusKey,mode,reserve,rate,cashUnit,unit,period}=v);total=roundMoney(sum(start))
+ if(period<2)compareYears=period===0?5:10
+ if(Number.isFinite(v.sip)&&v.sip>=0&&v.sip<=1e9)sip=v.sip
+ if(Number.isFinite(v.saleTax)&&v.saleTax>=0&&v.saleTax<=95)saleTax=v.saleTax
+ if(!current&&v.whole===demo.portfolio&&start.join(',')==='80000,5000,5000,10000'&&focusKey==='vol'&&mode==='fixed'){
+  start=[...demo.holdings];chooseStrategy(defaultStrategy.id)
+ }
+ comp=focusKey==='growth'?'cash70':focusKey==='cash70'?'growth':'unchanged'
  if(mode==='none'&&['vol','QQQ'].includes(focusKey)){mode='fixed';reserve=0}
  if(!selected()){
   chooseStrategy('steady')
@@ -149,12 +172,13 @@ function restore(){
  }catch(e){}
 }
 function resetAll(){
- start=[...demo.holdings];total=sum(start);whole=demo.portfolio;chooseStrategy(defaultStrategy.id);reserve=-1;rate=0;fee=10;period=0;comp='unchanged';unit='INR';cashUnit='INR';draw=false;page=0;cap=3;go(0)
+ start=[...demo.holdings];total=sum(start);whole=demo.portfolio;sip=demo.sip;saleTax=demo.tax;chooseStrategy(defaultStrategy.id);reserve=-1;rate=0;fee=10;period=0;compareYears=5;comp='cash70';unit='INR';cashUnit='INR';draw=false;page=0;cap=3;go(0)
 }
 const roundMoney=x=>Math.round(x*100)/100
 function edit(){
  $('balances').innerHTML=start.map((v,i)=>'<label>'+tick[i]+' · ₹<input required min="0" max="1000000000000" type="number" step="0.01" value="'+v+'"></label>').join('')
  $('whole').value=whole;preview();$('cu').value=cashUnit;$('unit').value=unit;$('fee').value=+(fee/100).toFixed(3);$('rate').value=rate
+ $('sip').value=sip;$('saleTax').value=saleTax
  $('fundLimit').value=cap
  $('fixedReserve').innerHTML=opts([[-1,'Match starting cash'],...[0,5,10,15,20,25,30,40,50,75,100].map(i=>[i,i+'%'])],reserve)
  $('settings').showModal()
@@ -172,6 +196,7 @@ $('whole').oninput=$('balances').oninput=preview
 $('form').onsubmit=e=>{
  e.preventDefault();if(!preview())return
  let amount=roundMoney(sum(entry()));whole=$('whole').valueAsNumber
+ sip=+$('sip').value;saleTax=+$('saleTax').value
  cap=+$('fundLimit').value;reserve=+$('fixedReserve').value;start=entry();total=amount;cashUnit=$('cu').value;unit=$('unit').value;fee=100*+$('fee').value;rate=+$('rate').value;$('settings').close();render()
 }
 const offline=location.protocol==='file:'
@@ -201,24 +226,40 @@ async function refresh(){
 const price=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 function config(){
  const s=selected()
- const assumptions=[s.fund==='vol'?cap+'× fund limit':'QQQ only',s.cash==='fixed'?reserveLabel()+' fixed cash':'10–100% cash'].join(' · ')
- return `<div class="row title"><div><h1>${['Current vs target','Backtest','','Strategy history'][page]}</h1>
+ const assumptions=[mixes[s.fund]?'No rebalancing':s.cash==='fixed'?reserveLabel()+' fixed cash':'10–100% cash',s.fund==='QQQ'?'QQQ only':cap+'× limit',rupees(sip)+' monthly SIP',saleTax+'% tax on gains'].join(' · ')
+ return `<div class="row title"><div><h1>${page===0&&mixes[s.fund]?'Starting allocation':['Current vs target','Backtest','','Strategy history'][page]}</h1>
  <p class="muted">${page===0?'Only the experiment is included in the changes below.':'Experiment only · '+unit+' returns · '+cashUnit+' cash at '+rate+'% · '+(fee/100).toFixed(3)+'% per full switch'}</p></div><button class="apply" onclick="edit()">Edit portfolio</button></div>
  ${scopeBar()}<section class="panel config">
  ${select('Strategy',strategyOptions(),s.id,'chooseStrategy(this.value)')}
  <div><b>${s.summary}</b><div class="muted">${assumptions}</div></div>
- <a href="#strategies">Compare all three →</a></section>`
+ <a href="#strategies">Compare all five →</a></section>`
 }
 function scopeBar(){
  const fraction=total/whole, item=(label,amount,note)=>'<div><small>'+label+'</small><b>'+rupees(amount)+'</b><span>'+note+'</span></div>'
  return '<section class="panel scope">'+item('Total portfolio',whole,'Starting value in INR')+item('Nasdaq experiment',total,pct(fraction,1)+' of portfolio')+item('Outside strategy',whole-total,pct(1-fraction,1)+' excluded from trades')+'</section>'
 }
 function combinedPanel(z){
- const outside=whole-total
- const wide=combined(z.w,whole,total,a,b,unit)
- return '<section class="panel impact"><h2>Impact on the full portfolio</h2><p class="muted">This scenario holds '+rupees(outside)+' constant in INR. Only the experiment changes in value. No money moves between the two portions.</p>'+table(['Scope','Start','End','CAGR','Worst fall'],tr(['Experiment',rupees(total),rupees(wide.experiment),pct(wide.expCagr),pct(wide.expLoss)])+tr(['Total portfolio',rupees(whole),rupees(wide.end),pct(wide.cagr),pct(wide.loss)]))+'<p class="muted">Both rows use INR. Total drawdown is calculated from the combined daily balances. Actual results depend on the other investments.</p></section>'
+ const outside=whole-total,opening=total/(unit==='USD'?fx[a]:1)
+ const inr=val=>val*opening*(unit==='USD'?fx[b]:1)
+ const contributions=total+(z.flows.length-1)*sip
+ const wide=combined(z.balances,whole,total,a,b,unit,sip)
+ const flows=z.flows.map(([i],j)=>[i,j?sip:total])
+ const netRate=extra=>xirr([[a,total+extra],...flows.slice(1)],b,inr(z.net)+extra)
+ return `<section class="panel impact"><h2>Impact on the full portfolio</h2><p class="muted">SIPs are new money. The other ${rupees(outside)} stays constant in INR outside the experiment.</p>
+ ${table(['Scope','Contributed','Held value','After sale','Net XIRR','Worst fall'],[0,outside].map((extra,i)=>tr([i?'Total portfolio':'Experiment',rupees(contributions+extra),rupees(inr(z.end)+extra),rupees(inr(z.net)+extra),pct(netRate(extra)),pct(i?wide.loss:wide.expLoss)])).join(''))}</section>`
+}
+function depositPlan(){
+ const s=selected(),weights=target(s.fund,s.cash,E)
+ const invested=weights.map((v,j)=>tr([tick[j],rupees(start[j]),rupees(total*v),rupees(sip*v)]))
+ return `<section class="panel plan"><div class="row"><h2>Starting mix and monthly purchases</h2><span class="pill">No rebalancing</span></div>
+ ${table(['Asset','Entered now','Model start','Each SIP'],invested.join(''))}
+ <p class="muted">The backtest starts with ${rupees(total)} already split as shown. The SIP adds ${rupees(sip)} each month. The mix can drift as prices change. There is no instruction to sell existing holdings.</p>
+ ${cap<3?'<p class="notice">Your '+cap+'× fund limit redirects higher multiples to '+tick[cap-1]+'.</p>':''}</section>
+ <div class="row historyBanner"><b>${s.name} · ${saleTax}% assumed tax on gains when sold</b><button class="apply" onclick="go(3)">View allocation history →</button></div>
+ ${comparisonTable()}`
 }
 function plan(){
+ if(mixes[focusKey])return depositPlan()
  const goal=target(focusKey,mode,E),weights=baseline(),diff=goal.map((w,i)=>w*total-start[i]),turn=sum(diff.map(Math.abs))/2
  const current=R[focusKey],j=current.signal(E),f=tick[Math.min(cap,+current.h[E])-1],exposure=goal[0]+2*goal[1]+3*goal[2]
  const leading=goal[3]===1?'Cash only':pct(1-goal[3],1)+' '+f+' · '+pct(goal[3],1)+' cash'
@@ -230,7 +271,7 @@ function plan(){
  <div class="weights">${start.map((x,i)=>'<div><span><i class="dot" style="background:'+fundColors[i]+'"></i>'+tick[i]+' · '+pct(weights[i],1)+'</span><b>'+rupees(x)+'</b></div>').join('')}</div></section>
  <section class="panel plan"><div class="row"><h2>Target & changes</h2><span class="pill">${turn<.005?'At target':'Rebalance preview'}</span></div>
  ${table(['Holding','Current','Target','Model action'],goal.map((x,i)=>tr([tick[i],rupees(start[i])+'<small>'+pct(weights[i],1)+'</small>',rupees(x*total)+'<small>'+pct(x,1)+'</small>',actionLabel(diff[i],i)])).join(''))}
- <div class="row moveSummary"><span>Amount to move <b>${rupees(turn)}</b></span><span>Estimated cost <b>${rupees(turn*fee/10000)}</b></span></div><p class="muted">${leading} · ${exposure.toFixed(2)}× target exposure · Before costs. No orders placed.</p></section></div>
+ <div class="row moveSummary"><span>Amount to move <b>${rupees(turn)}</b></span><span>Estimated cost <b>${rupees(turn*fee/10000)}</b></span></div><p class="muted">${leading} · ${exposure.toFixed(2)}× target exposure · Before costs. The model assumes zero opening gains. No orders placed.</p></section></div>
  <div class="row historyBanner"><div><b>${selected().name}</b><div class="muted">${time} · Scheduled target as of ${fmt(E)}</div></div><button class="apply" onclick="go(3)">View allocation history →</button></div>
  ${mode==='adaptive'?adaptivePanel(E):''}
  <div class="panel market">${market('Nasdaq-100',price(ndx[E]),(benchmark>0?'+':'')+pct(benchmark)+' since prior close')}${market('From closing peak',pct(-dip[E]),price(peak[E])+' high')}${market('21-day volatility',pct(vols[21][E]),'Annualized at last close')}${market('200-day average',price(avg[200][E]),'Index '+pct(Math.abs(ndx[E]/avg[200][E]-1))+(ndx[E]>avg[200][E]?' above':' below'))}</div>
@@ -242,8 +283,27 @@ function plan(){
 }
 function backtest(z,m){
  const kpi=(s,v,n)=>'<div><small>'+s+'</small><strong>'+v+'</strong><span>'+n+'</span></div>'
- return '<div class="panel kpis">'+kpi('Ending value',money(z.end),'From '+money(1))+kpi('CAGR',pct(z.cagr),pct(z.end-1,1)+' total return')+kpi('Worst fall',pct(z.maxdd),z.low?fmt(a+z.low):'No loss')+kpi('Average cash',pct(z.alloc[3],1),z.events+' rebalances after entry')+'</div>'+
- '<div class="panel"><div class="row"><h2>'+z.name+'</h2>'+select('Chart',[['g','Growth · log scale'],['d','Drawdown']],draw?'d':'g',"draw=this.value==='d'")+'</div><div class="legend">'+[z,m].map((item,i)=>legend(i,item.name+' &nbsp; '+(draw?pct(item.maxdd):money(item.end)))).join('')+'</div><div class="chart"><canvas id="chart" aria-label="Daily wealth or drawdown"></canvas><div id="tip" class="tip" hidden></div></div><div class="muted">'+fmt(a)+' – '+fmt(b)+' · '+unit+' · '+(z.low?'Worst decline began '+fmt(a+z.peak)+(z.rec<0?' and remained unrecovered.':', recovered '+fmt(a+z.rec)+'.'):'No drawdown.')+'</div></div>'+combinedPanel(z)+comparisonTable()
+ const value=x=>currencyAmount(x,a)
+ return `<div class="panel kpis">
+ ${kpi('After sale',money(z.net),'Contributed '+money(z.paid))}
+ ${kpi('Net XIRR',pct(z.netXirr),'Annualized after sale')}
+ ${kpi('Worst fall',pct(z.maxdd),z.low?fmt(a+z.low):'No loss')}
+ ${kpi('Ending cash',pct(z.weights[3],1),'Average '+pct(z.alloc[3],1))}</div>
+ <section class="panel"><div class="row"><h2>${z.name}</h2>${select('Chart',[['g','Balance with SIP'],['d','Drawdown']],draw?'d':'g',"draw=this.value==='d'")}</div>
+ <div class="legend">${[z,m].map((item,i)=>legend(i,item.name+' &nbsp; '+(draw?pct(item.maxdd):money(item.end)))).join('')}</div>
+ <div class="chart"><canvas id="chart" aria-label="Daily balance or flow-adjusted drawdown"></canvas><div id="tip" class="tip" hidden></div></div>
+ <div class="muted">${fmt(a)} – ${fmt(b)} · ${unit} · ${draw?'Deposits are excluded from the return series.':'Balance as a multiple of the starting amount, including SIPs. Log scale.'} The chart stops before a final sale.</div></section>
+ <section class="panel ledger"><div class="row"><h2>Where the money went</h2><button onclick="go(3)">View history →</button></div>
+ <p class="muted">${rupees(total)} to start · ${z.flows.length-1} monthly deposits of ${rupees(sip)} · ${saleTax}% tax on positive realized gains</p>
+ ${table(['Experiment',z.name,m.name],[
+ ['Contributions',r=>value(r.paid)],['Switch fees paid',r=>value(r.fees)],['Tax paid during test',r=>value(r.taxes)],
+ ['Held value',r=>value(r.end)],['XIRR while held',r=>pct(r.xirr)],['Tax if sold',r=>value(r.exitTax)],['Cost to sell',r=>value(r.exitCost)],
+ ['After sale',r=>'<b>'+value(r.net)+'</b>'],['Net profit',r=>value(r.net-r.paid)],['Net XIRR',r=>'<b>'+pct(r.netXirr)+'</b>']
+ ].map(([label,read])=>tr([label,read(z),read(m)])).join(''))}
+ <p class="muted">Held value already reflects trading taxes and fees. Selling all ETFs at the last close is a separate estimate. <a href="#method">Tax and SIP assumptions</a></p>
+ <h3>Weights before a final sale</h3>
+ ${table(['Strategy',...tick],[z,m].map(r=>tr([r.name,...r.weights.map(v=>pct(v,1))])).join(''))}</section>
+ ${combinedPanel(z)}${comparisonTable()}`
 }
 function go(i){
  const tab=tabOrder.find(t=>t[0]===i)
@@ -261,7 +321,7 @@ function render(){
  if(!page){$('content').innerHTML=plan();return}
  const options=[['unchanged','Untouched experiment'],...strategyOptions().filter(([id])=>id!==selected().id)]
  if(!options.find(x=>x[0]===comp))comp='unchanged'
- $('controls').innerHTML+='<div class="filters">'+select('Period',periods.map((x,i)=>[i,x[0]]),period,'period=+this.value')+(page===1?select('Compare with',options,comp,'comp=this.value'):'')+select('Report in',[['INR','INR'],['USD','USD']],unit,'unit=this.value')+'</div>'
+ $('controls').innerHTML+='<div class="filters">'+select('Period',periods.map((x,i)=>[i,x[0]]),period,'period=+this.value;if(period<2)compareYears=period===0?5:10')+(page===1?select('Compare with',options,comp,'comp=this.value'):'')+select('Report in',[['INR','INR'],['USD','USD']],unit,'unit=this.value')+'</div>'
  chosen=replay(selected(),a,b,page===3)
  if(page===3){
   rows=strategies.map(s=>s===selected()?chosen:replay(s,a,b))
@@ -273,7 +333,7 @@ function render(){
   drawTrace();chooseDay(timelineState.date);historyTable()
   return
  }
- other=comp==='unchanged'?simulate('unchanged','none',a,b,false):replay(strategies.find(s=>s.id===comp),a,b)
+ other=comp==='unchanged'?simulate('unchanged','none',a,b,false,cap,false,{sip,tax:saleTax}):replay(strategies.find(s=>s.id===comp),a,b)
  $('content').innerHTML=backtest(chosen,other)
  chart(chosen,other)
 }
@@ -358,7 +418,7 @@ function updateFunds(){
  $('actualPeriod').textContent=fmt(lo)+' – '+fmt(hi)+' · '+(hi-lo+1).toLocaleString('en-US')+' closes · Each line starts with '+show(1)+'.'
  $('fundStats').innerHTML=table(['ETF','End value','Return','CAGR','Worst fall'],paths.map((r,j)=>tr(['<i class="dot" style="background:'+funds[j][4]+'"></i><b>'+r.name+'</b>',show(r.last),pct(r.last-1),pct(r.cagr),pct(r.loss)])).join(''))
  $('fundStats').querySelector('.scroll').setAttribute('tabindex','0')
- $('fundNote').textContent='Adjusted closes include distributions and fund expenses. INR adds the USD/INR change. No strategy switches, cash reserve, trading costs or taxes.'+(paths[0].cagr==null?' CAGR is omitted for periods under one year.':'')
+ $('fundNote').textContent='Adjusted closes include distributions and fund expenses. INR adds the USD/INR change. Single investment only. SIPs, trading costs and taxes apply in the strategy backtests.'+(paths[0].cagr==null?' CAGR is omitted for periods under one year.':'')
  const cv=$('fundCanvas'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,S=window.devicePixelRatio||1
  cv.width=w*S;cv.height=h*S;ctx.scale(S,S)
  const drop=view==='dd',log=view==='log',lines=paths.map(r=>drop?r.dd:log?r.values.map(Math.log):r.values)
@@ -431,6 +491,7 @@ function actionLabel(x,j){
  return '<span class="order '+(x>0?'add':'reduce')+'">'+action+' '+rupees(Math.abs(x))+'</span>'
 }
 function inspectRule(k,i){
+ if(mixes[k])return 'No rebalancing · Start and SIP split '+target(k,'drift',i).map(v=>pct(v,0)).join(' / ')
  const rule=R[k],j=rule.signal(i),{type,n,lag}=rule.info
  const parts=[],pushMA=len=>parts.push(len+'-day average '+price(avg[len][j]))
  if(rule.pace!=='Hold'){
@@ -454,6 +515,7 @@ function inspectRule(k,i){
  return (rule.pace==='Hold'?'Fixed ETF':fmt(j)+' · '+parts.join(' · '))+' → '+chosenFund+(raw>cap?' ('+tick[raw-1]+' capped at '+cap+'×)':'')
 }
 function explainCash(i){
+ if(mixes[focusKey])return 'Cash share of each deposit'
  return mode==='adaptive'?adaptiveSignal(i):'Fixed reserve · '+reserveLabel()
 }
 function precise(v){
@@ -463,8 +525,8 @@ const timelineRows=()=>chosen.history.filter(r=>timelineState.filter==='all'||(t
 function historyView(){
  return `<section class="panel">
  <div class="row"><h2>${chosen.name} · Allocation history</h2><span class="muted">${fmt(a)} – ${fmt(b)}</span></div>
- <p class="muted">Holdings change with prices between monthly reviews. Select a date to see the decision and costs.</p>
- <div class="row"><div class="legend">${tick.map((s,i)=>'<span><i class="dot" style="background:'+timelineInk[i]+'"></i>'+s+'</span>').join('')}</div><div class="muted">${chosen.history.length.toLocaleString('en-US')} trading days · ${chosen.log.length} trades including any entry</div></div>
+ <p class="muted">Select a date to see the deposit, trades and tax. Holdings are shown before any hypothetical final sale.</p>
+ <div class="row"><div class="legend">${tick.map((s,i)=>'<span><i class="dot" style="background:'+timelineInk[i]+'"></i>'+s+'</span>').join('')}</div><div class="muted">${chosen.history.length.toLocaleString('en-US')} trading days · ${chosen.log.length} trades or deposits</div></div>
  <div class="traceWrap"><canvas id="traceChart" aria-label="Daily closing weights. Choose a day or use the arrow keys." tabindex="0"></canvas><div id="traceMarker"></div></div>
  <div class="row traceControls"><button id="olderTrade" onclick="stepTrade(-1)">← Previous trade</button><div class="row"><button id="olderDay" aria-label="Previous session" onclick="chooseDay(timelineState.date-1)">‹</button><input aria-label="Trading date" id="traceDate" type="date" min="${d[a]}" max="${d[b]}" onchange="pickDate(this)"><button id="newerDay" aria-label="Next session" onclick="chooseDay(timelineState.date+1)">›</button></div><button id="newerTrade" onclick="stepTrade(1)">Next trade →</button></div>
  <p id="traceHint" class="muted">Choose any point on the chart or enter a date. Non-trading days use the previous close.</p>
@@ -526,11 +588,11 @@ function chooseDay(i){
  $('olderDay').disabled=i===a;$('newerDay').disabled=i===b
  $('traceHint').textContent='Select or drag across the chart, step through trades or enter a date.'
  const change=(v,j)=>Math.abs(v)<.005?'—':'<span class="'+(v>0?'green':'red')+'">'+(j===3?(v>0?'Add ':'Use '):(v>0?'Buy ':'Sell '))+precise(Math.abs(v))+'</span>'
- let msg=i===b?'The last close only values the holdings. No terminal trade is assumed.':i===a?'The simulation starts from your entered balances and applies the existing rule.':r.trade?'The simulation reset the holdings to the target weights.':r.review?'The review required no trade. Holdings reflect market moves.':'No review or trade. Prices and any cash yield changed the balance.'
+ let msg=mixes[focusKey]?(i===a?'The experiment starts in the selected split.':r.deposit?'New money follows the split. No existing units sold.':'No rebalancing. Weights drift with prices.'):i===b?'The last close only values the holdings. No terminal trade is assumed.':i===a?'The simulation starts from your entered balances and applies the existing rule.':r.trade?'The simulation reset the holdings to the target weights.':r.review?'The review required no trade. Holdings reflect market moves.':'No review or trade. Prices and any cash yield changed the balance.'
  $('dayInfo').innerHTML=`<div class="row"><h3>${fmt(i)} · ${r.kind}</h3><b>${precise(r.value)} after costs</b></div>
- ${table(['Holding','Before','Model action','After cost','Weight'],tick.map((name,j)=>tr(['<i class="dot" style="background:'+timelineInk[j]+'"></i>'+name,precise(r.prev[j]),change(r.trade?r.pre*r.goal[j]-r.prev[j]:0,j),precise(r.after[j]),pct(r.weights[j])])).join(''))}
- <p class="mini">${msg} Amount moved <b>${precise(r.turn*r.pre)}</b> · Cost <b>${precise(r.cost)}</b>. Actions are before costs.</p>
- <div class="signal daySignals"><div><small>Fund signal</small><p>${inspectRule(focusKey,i)}</p></div><div><small>Cash policy</small><p>${explainCash(i)} → ${pct(r.goal[3],1)} cash target</p></div></div>`
+ ${table(['Holding','Before','Net change','After','Weight'],tick.map((name,j)=>tr(['<i class="dot" style="background:'+timelineInk[j]+'"></i>'+name,precise(r.prev[j]),change(r.after[j]-r.prev[j],j),precise(r.after[j]),pct(r.weights[j])])).join(''))}
+ <p class="mini">${msg} SIP <b>${precise(r.deposit)}</b> · Switch fee <b>${precise(r.cost)}</b> · Taxable gain <b>${precise(r.gain)}</b> · Tax <b>${precise(r.tax)}</b>.</p>
+ <div class="signal daySignals"><div><small>Fund signal</small><p>${inspectRule(focusKey,i)}</p></div><div><small>Cash policy</small><p>${explainCash(i)} → ${pct(r.goal[3],1)} ${mixes[focusKey]?'of new money':'cash target'}</p></div></div>`
  moveMarker()
  document.querySelectorAll('[data-day]').forEach(el=>el.classList.toggle('active',+el.dataset.day===i))
 }
@@ -538,13 +600,13 @@ function historyTable(){
  const list=timelineRows().reverse(),size=24,pages=Math.max(1,Math.ceil(list.length/size))
  timelineState.page=Math.max(0,Math.min(pages-1,timelineState.page))
  let offset=timelineState.page*size
- const body=list.slice(offset,offset+size).map(r=>'<tr data-day="'+r.i+'" class="'+(r.i===timelineState.date?'active':'')+'" onclick="chooseDay('+r.i+');$(\'dayInfo\').scrollIntoView({block:\'center\'})"><td><button>'+fmt(r.i)+'</button></td>'+[r.kind,...r.weights.map(w=>pct(w,1)),precise(r.pre*r.turn),precise(r.value)].map(cell).join('')+'</tr>').join('')
- $('historyRows').innerHTML=body?table(['Close','Event',...tick,'Moved','Balance'],body)+'<div class="row pager"><button onclick="timelineState.page--;historyTable()" '+(offset?'':'disabled')+'>Newer</button><span>'+(offset+1)+'–'+Math.min(offset+size,list.length)+' of '+list.length+'</span><button onclick="timelineState.page++;historyTable()" '+(timelineState.page+1>=pages?'disabled':'')+'>Older</button></div>':'<p>No trades in this period.</p>'
+ const body=list.slice(offset,offset+size).map(r=>'<tr data-day="'+r.i+'" class="'+(r.i===timelineState.date?'active':'')+'" onclick="chooseDay('+r.i+');$(\'dayInfo\').scrollIntoView({block:\'center\'})"><td><button>'+fmt(r.i)+'</button></td>'+[r.kind,...r.weights.map(w=>pct(w,1)),precise(r.deposit),precise(r.tax),precise(r.value)].map(cell).join('')+'</tr>').join('')
+ $('historyRows').innerHTML=body?table(['Close','Event',...tick,'SIP','Tax','Balance'],body)+'<div class="row pager"><button onclick="timelineState.page--;historyTable()" '+(offset?'':'disabled')+'>Newer</button><span>'+(offset+1)+'–'+Math.min(offset+size,list.length)+' of '+list.length+'</span><button onclick="timelineState.page++;historyTable()" '+(timelineState.page+1>=pages?'disabled':'')+'>Older</button></div>':'<p>No trades in this period.</p>'
 }
 function downloadHistory(){
- const lines=[['close','event','strategy','cash_policy','fund_cap','currency','signal_date','fund_signal','cash_signal','cash_target_pct','total_before','moved','cost','total_after',...tick.flatMap(t=>['before_'+t,'change_before_cost_'+t,'after_'+t,'weight_pct_'+t])]]
+ const lines=[['close','event','strategy','cash_policy','fund_cap','currency','signal_date','fund_signal','cash_signal','cash_target_or_deposit_pct','total_before','sip','moved','cost','taxable_gain','tax_paid','total_after',...tick.flatMap(t=>['before_'+t,'net_change_'+t,'after_'+t,'weight_pct_'+t])]]
  for(const r of timelineRows()){
-  lines.push([d[r.i],r.kind,chosen.name,mode,cap,unit,R[focusKey].pace==='Hold'?'':d[r.signal],inspectRule(focusKey,r.i),explainCash(r.i),100*r.goal[3],r.pre,r.turn*r.pre,r.cost,r.value,...tick.flatMap((t,j)=>[r.prev[j],r.trade?r.pre*r.goal[j]-r.prev[j]:0,r.after[j],100*r.weights[j]])])
+  lines.push([d[r.i],r.kind,chosen.name,mode,cap,unit,r.signal==null?'':d[r.signal],inspectRule(focusKey,r.i),explainCash(r.i),100*r.goal[3],r.pre,r.deposit,r.turn*r.pre,r.cost,r.gain,r.tax,r.value,...tick.flatMap((t,j)=>[r.prev[j],r.after[j]-r.prev[j],r.after[j],100*r.weights[j]])])
  }
  const csv=lines.map(row=>row.map(v=>typeof v==='number'?v.toFixed(6):'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n')
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));link.download=focusKey+'-'+mode+'-'+timelineState.filter+'-history.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)

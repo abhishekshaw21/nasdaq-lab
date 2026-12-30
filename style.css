@@ -176,3 +176,41 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
  .comparison td,.comparison th{white-space:normal;min-width:70px;text-align:center;padding:9px 4px}
  .comparison td:first-child,.comparison th:first-child{text-align:left}
 }
+
+/* Contributions, realized gains and the five-strategy comparison */
+.strategyCards.passive{grid-template-columns:repeat(2,minmax(0,1fr))}
+.passive .strategyCard>p{min-height:3.1em}
+.yearSwitch{display:flex;gap:5px}
+.yearSwitch button{font-size:13px;padding:7px 14px}
+.yearSwitch button[aria-pressed=true]{background:#123b43;color:white;border-color:#123b43}
+.comparison tr td:first-child button{color:#06715e;font-weight:630}
+.comparison .mixNote{font-size:14px;background:#eef6f4;padding:10px 12px;border-radius:7px;margin:15px 0 10px}
+.ledger h3{margin:18px 0 5px}
+.ledger .scroll+.muted{margin-top:12px}
+.ledger .scroll:first-of-type td{font-size:14px}
+#settings{max-height:92dvh;overflow:auto}
+#settings .grid2{gap:11px 15px}
+#settings .muted{font-size:12px;margin:9px 0}
+@media(max-width:880px){
+ .strategyCards.passive{grid-template-columns:1fr}
+ .passive .strategyCard>p{min-height:0}
+ .comparison .scroll{margin:0}
+ .comparison td:first-child,.comparison th:first-child{min-width:91px}
+ .comparison td button{white-space:normal;text-align:left}
+ .ledger td:first-child,.ledger th:first-child{min-width:98px}
+}
+@media(max-width:640px){
+ .comparison .scroll{max-height:none;overflow:visible}
+ .comparison table,.comparison tbody{display:block}
+ .comparison thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .comparison tbody tr{display:grid;grid-template-columns:1.1fr 1fr 1fr;border-top:1px solid #dce7e5;padding:8px 0;row-gap:5px}
+ .comparison tbody tr.active{background:#dff5ee}
+ .comparison tbody tr td{display:block;position:static;padding:1px 4px;font-size:12px;text-align:left;min-width:0;max-width:none;overflow-wrap:anywhere;border:0}
+ .comparison td:first-child button{font-size:13px;line-height:1.25}
+ .comparison td:not(:first-child):before{display:block;font-size:10px;font-weight:500;color:#526973}
+ .comparison td:nth-child(2):before{content:"Held value"}
+ .comparison td:nth-child(3):before{content:"After sale"}
+ .comparison td:nth-child(4):before{content:"Net XIRR"}
+ .comparison td:nth-child(5):before{content:"Worst fall"}
+ .comparison td:nth-child(6):before{content:"End cash"}
+}
