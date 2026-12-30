@@ -8,7 +8,7 @@
 <nav id="nav"></nav></div></header>
 <main>
 <div role="status" id="status"></div>
-<div class="notice" role="status" id="migration" hidden>Your previous strategy is archived. This preview uses the default 70% QQQ mix. We kept your portfolio amounts and assumptions. <a href="#strategies">See the five choices</a> <button class="link" onclick="this.parentElement.hidden=true">Dismiss</button></div>
+<div class="notice" role="status" id="migration" hidden>Your previous strategy is no longer offered. This preview uses Monthly rebound. We kept your portfolio amounts and assumptions. <a href="#strategies">See the five choices</a> <button class="link" onclick="this.parentElement.hidden=true">Dismiss</button></div>
 <section id="controls"></section><section id="content"></section>
 <footer>Historical model for personal research. No orders are placed. Past returns do not predict future results. Fund caps constrain the selected multiple, not losses. <button class="link" onclick="resetAll()">Reset saved inputs</button></footer>
 </main>
@@ -25,6 +25,7 @@
 <label>Experiment cash yield (%)<input id="rate" type="number" required step=".01" min="0" max="30"></label>
 <label>Cash currency<select id="cu"><option>INR</option><option>USD</option></select></label>
 <label>Full switch cost (%)<input id="fee" type="number" required step=".001" min="0" max="5"></label>
+<label>P/E strategy reserve (%)<input id="fixedReserve" type="number" required step=".01" min="0" max="100"></label>
 <label>Report performance in<select id="unit"><option>INR</option><option>USD</option></select></label>
 </div><p class="muted">SIPs start the following month. Tax applies to gains on ETF sales. The fund limit also applies to new deposits.</p><p class="muted" id="saveNote">Saved in this browser only. Your balances are never sent to a data provider.</p>
 <div class="row"><button type="button" onclick="$('settings').close()">Cancel</button><button class="apply">Apply portfolio</button></div>

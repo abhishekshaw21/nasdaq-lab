@@ -126,16 +126,6 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
 }
 
 /* Strategy guide and monthly cash decisions */
-.cashSteps,.cashReadings{display:grid;gap:14px}
-.cashSteps{grid-template-columns:repeat(4,1fr);gap:8px}
-.cashSteps>div{padding:14px;background:#f2f6f6;border:1px solid var(--line);border-radius:9px;font-size:13px}
-.cashSteps strong{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:23px;letter-spacing:-.04em;margin:3px 0}
-.cashSteps strong span{font-size:11px;letter-spacing:0}
-.cashSteps .isCurrent{background:#123b43;color:white;border-color:#123b43}
-.cashSteps .isCurrent small,.cashSteps strong span{color:#84e7cd}
-.cashReadings{grid-template-columns:1.2fr 1fr .8fr;margin:17px 0}
-.cashReadings b{display:block}
-.adaptive details{font-size:13px;color:#346261}
 
 .config{display:grid;grid-template-columns:minmax(180px,230px) 1fr auto;align-items:center;gap:20px}
 .config select{width:100%;height:40px}
@@ -164,9 +154,6 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
  .strategyCard{padding:15px}
  .strategyCard h2{margin-top:3px}
  .strategyCard>p{min-height:0}
- .cashSteps,.cashReadings{grid-template-columns:1fr 1fr}
- .cashSteps>div{padding:10px}.cashSteps strong{font-size:20px}
- .cashReadings>div:first-child{grid-column:1/-1}
 }
 @media(max-width:500px){
  .config{gap:8px;padding:12px}
@@ -178,13 +165,11 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
 }
 
 /* Contributions, realized gains and the five-strategy comparison */
-.strategyCards.passive{grid-template-columns:repeat(2,minmax(0,1fr))}
-.passive .strategyCard>p{min-height:3.1em}
 .yearSwitch{display:flex;gap:5px}
 .yearSwitch button{font-size:13px;padding:7px 14px}
 .yearSwitch button[aria-pressed=true]{background:#123b43;color:white;border-color:#123b43}
 .comparison tr td:first-child button{color:#06715e;font-weight:630}
-.comparison .mixNote{font-size:14px;background:#eef6f4;padding:10px 12px;border-radius:7px;margin:15px 0 10px}
+.comparison .riskNote{font-size:14px;background:#eef6f4;padding:10px 12px;border-radius:7px;margin:15px 0 10px}
 .ledger h3{margin:18px 0 5px}
 .ledger .scroll+.muted{margin-top:12px}
 .ledger .scroll:first-of-type td{font-size:14px}
@@ -192,8 +177,6 @@ tr[data-day]{cursor:pointer}tr[data-day]:hover td{background:#e9f4f0}
 #settings .grid2{gap:11px 15px}
 #settings .muted{font-size:12px;margin:9px 0}
 @media(max-width:880px){
- .strategyCards.passive{grid-template-columns:1fr}
- .passive .strategyCard>p{min-height:0}
  .comparison .scroll{margin:0}
  .comparison td:first-child,.comparison th:first-child{min-width:91px}
  .comparison td button{white-space:normal;text-align:left}

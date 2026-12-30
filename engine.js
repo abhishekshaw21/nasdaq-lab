@@ -1,18 +1,12 @@
 // Public example balances in INR. Personal edits remain in browser storage.
 const demo=Object.freeze({portfolio:500000,sip:5000,tax:31.2,holdings:Object.freeze([70000,10000,10000,10000])})
 function reserveShare(){return reserve===-1?start[3]/total:reserve/100}
+const depositRules=Object.create(null)
+const cashRules={fixed:()=>reserveShare(),exit:i=>db.defensive[i]-1}
 function target(k,policy,i,limit=cap){
- if(k==='unchanged')return baseline()
- if(mixes[k])return mixWeights(k,limit)
- const cash=policy==='adaptive'?adaptive[i].cash:policy==='fixed'?reserveShare():policy==='risk'?(3-db.vlevel[i])*.25:policy==='exit'?db.defensive[i]-1:policy==='buy'?(3-db.dip[i])*.1:0
+ if(depositRules[k])return depositRules[k](limit)
+ const cash=cashRules[policy](i)
  let w=[0,0,0,cash];w[Math.min(limit,+R[k].h[i])-1]=1-cash;return w
-}
-// Weights apply to the opening investment and each new deposit, never to existing holdings.
-const mixes={growth:[.7,.1,.1,.1],cash70:[.1,.1,.1,.7]}
-function mixWeights(k,limit){
- const split=mixes[k].slice()
- for(let j=limit;j<3;j++){split[limit-1]+=split[j];split[j]=0}
- return split
 }
 // All deposits have the same sign. Solve future value at the end date using actual days / 365.
 function xirr(flows,endIndex,value){
@@ -44,7 +38,7 @@ function fifoGain(lots,proceeds,price,consume=false){
 }
 function simulate(k,policy=mode,lo=a,hi=b,full=true,limit=cap,trace=false,settings={}){
  const monthly=(settings.sip||0)/total,taxRate=(settings.tax||0)/100
- const hold=k==='unchanged'||!!mixes[k],h=hold?null:R[k].h,initial=hold?target(k,policy,lo,limit):baseline()
+ const hold=!!depositRules[k],h=hold?null:R[k].h,initial=hold?target(k,policy,lo,limit):baseline()
  const history=[],log=[],flows=[[lo,1]],lots=[[],[],[]],w=[],dd=[],balances=[],alloc=[0,0,0,0]
  const conversion=i=>unit==='USD'?fx[lo]/fx[i]:1
  const quote=(i,j)=>p[i][j]*fx[i]
@@ -138,7 +132,7 @@ function simulate(k,policy=mode,lo=a,hi=b,full=true,limit=cap,trace=false,settin
  return {k,policy,cagr,calmar:dd[low]<-1e-10?cagr/-dd[low]:null,history,w,balances,dd,peak,low,rec,maxdd,alloc:mean,log,events,changes,fees,turnover,end,
   flows,paid,taxes,exitTax,exitCost,net,xirr:xirr(flows,hi,end),netXirr:xirr(flows,hi,net),
   weights:units.map(x=>x/sum(units)),vol:Math.sqrt(Math.max(0,(sq-s*s/n)/(n-1)*252)),
-  lev:mean[0]+2*mean[1]+3*mean[2],name:hold?'Untouched experiment':effectiveName(k,limit)}
+  lev:mean[0]+2*mean[1]+3*mean[2],name:hold?k:effectiveName(k,limit)}
 }
 
 // All observations are closing prices. An execution uses at most the preceding close.
@@ -195,7 +189,6 @@ function rule(type,l,h,n,lag){
  evaluate.info={type,l,h,n,lag}
  return evaluate
 }
-const all=Object.keys(R),core=all.slice(0,20)
 function add(k,fn,lag=1,offset=-1){
  const obj=R[k]
  obj.info=fn.info||{type:'vol',n:Number(k.split('_')[0].slice(1))}
@@ -211,36 +204,11 @@ function add(k,fn,lag=1,offset=-1){
   return schedule??=d.map((_,i)=>fn(obj.signal(i)))
  }})
 }
-for(let k of core)add(k,/^m\d/.test(k)?rule('momentum',0,.1,+k.slice(1)):rule(k))
-let idx=0
-const variation=(f,lag=1)=>add('s'+(++idx),f,lag)
-for(let pace of ['Monthly','Weekly']){
- for(let n of [150,200,250]){
-   variation(rule('trend',null,null,n))
-   for(let lo of [.12,.15,.18])variation(rule('combo',lo,lo+.1,n))
- }
- for(let n of [63,126,252])for(let hi of [.05,.1,.15])variation(rule('momentum',0,hi,n))
- for(let lo of [.05,.10,.15])for(let type of ['dip','bounce','protect'])variation(rule(type,lo,type==='protect'?lo*2:lo+.1))
- for(let lo of [.12,.15,.18])variation(rule('vol',lo,lo+.10))
+// In the browser R contains only the five ranked ETF schedules.
+for(const [key,entry] of Object.entries(R)){
+ if(entry.params)add(key,rule(...entry.params))
 }
-for(let lag of [3,6])for(let pair of [['annual','peTrend'],['proxy','proxyTrend']])for(let lo of [23,25,27])for(let k of pair)variation(rule(k,lo,lo+7,200,lag))
-for(let k of ['trend','combo','dip','momentum','annual','vol','protect'])for(let delay of [2,5])variation(k==='momentum'?rule(k,0,.1,126):rule(k),delay)
-for(let n of [10,21,42,63])for(let offset=-1;offset<21;offset++)add('t'+n+'_'+offset,i=>i<0?1:4-ladder(vols[n][i],.15,.25),1,offset)
-const db={get vlevel(){return R.vol.h},get dip(){return R.dip.h},defensive:prevMonth.map(i=>i>=0&&vols[21][i]>=.25&&ndx[i]<=avg[200][i]?2:1)}
-
-// Use the last completed month for the cash decision, even with faster fund rules.
-function adaptiveStep(weak,vol,pe){
- const turbulent=vol>=.25,expensive=Number.isFinite(pe)&&pe>=32
- if(weak&&turbulent)return {cash:1,reason:'Weak trend and high volatility'}
- if(weak)return {cash:.50,reason:'Weak trend'}
- if(turbulent||expensive)return {cash:.25,reason:turbulent&&expensive?'High volatility and elevated P/E':turbulent?'High volatility':'Elevated P/E'}
- return {cash:.10,reason:'No active warnings'}
-}
-const adaptive=prevMonth.map(m=>{
- if(m<199)return {m,cash:.10,reason:'Waiting for price history'}
- const weak=ndx[m]<=avg[200][m],vol=vols[21][m],pe=valuation(m,3,true)
- return {m,weak,vol,pe,...adaptiveStep(weak,vol,pe)}
-})
+const db={defensive:prevMonth.map(i=>i>=0&&vols[21][i]>=.25&&ndx[i]<=avg[200][i]?2:1)}
 
 // The reporting-only scenario never feeds the outside capital into strategy targets.
 function combined(path,portfolio,experiment,lo,hi,currency,monthly=0){

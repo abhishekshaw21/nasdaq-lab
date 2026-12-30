@@ -50,7 +50,7 @@ def refresh():
     return bundle
 def html():
     page=(ROOT/'index.html').read_text()
-    for key,file in [('STYLE','style.css'),('HISTORY','prices.json'),('RULES','rules.json'),('ENGINE','engine.js'),('APP','app.js')]:
+    for key,file in [('STYLE','style.css'),('HISTORY','prices.json'),('RULES','shortlist.json'),('ENGINE','engine.js'),('APP','app.js')]:
         page=page.replace('@@'+key+'@@',(ROOT/file).read_text())
     return page.encode()
 class Handler(BaseHTTPRequestHandler):

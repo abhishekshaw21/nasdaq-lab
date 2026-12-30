@@ -1,6 +1,6 @@
 // Research only. Run "node screen.cjs > results.csv" from the project directory.
 const fs=require('node:fs'),vm=require('node:vm')
-const engine=fs.readFileSync('engine.js','utf8')
+const engine=fs.readFileSync('engine.js','utf8')+'\n'+fs.readFileSync('research.js','utf8')
 const screen=vm.compileFunction(engine+`
 const sum=xs=>xs.reduce((t,x)=>t+x,0), start=[...demo.holdings],total=sum(start),baseline=()=>start.map(x=>x/total)
 const cap=3,reserve=-1,fee=10,unit='INR',cashUnit='INR',rate=0,effectiveName=k=>R[k].name
@@ -27,9 +27,19 @@ for(const [k,policy] of candidates){
  if(!row.every(x=>typeof x==='string'||Number.isFinite(x))||row.includes('NaN'))throw Error(k+' / '+policy)
  console.log(row.join(','))
 }
-for(const ceiling of [.25,.35,.50]){
- const ranked=scores.filter(x=>!mixes[x.k]&&x.worst>=-ceiling).sort((x,y)=>y.floor-x.floor||y.median-x.median)
- console.error(ceiling,ranked.length,ranked[0])
+// Compare both objectives to a basis point to avoid floating-point ties.
+// Sort best floor first, then smallest loss, then highest median.
+const bp=x=>Math.round(x*1e4)
+scores.sort((x,y)=>bp(y.floor)-bp(x.floor)||bp(y.worst)-bp(x.worst)||y.median-x.median)
+const winners=[]
+let shallowest=-Infinity
+for(const entry of scores){
+ if(bp(entry.worst)<=shallowest)continue
+ winners.push(entry)
+ shallowest=bp(entry.worst)
+ if(winners.length===5)break
 }
+if(winners.length!==5)throw Error('Fewer than five distinct risk / return choices')
+console.error(JSON.stringify(winners,null,2))
 `,['historyData','R'])
 screen(require('./prices.json'),require('./rules.json'))
