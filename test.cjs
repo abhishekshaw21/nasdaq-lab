@@ -135,7 +135,7 @@ const timelineState={},$=()=>({})
 let focusKey=defaultStrategy.fund,mode=defaultStrategy.cash,comp='unchanged',sip=demo.sip,saleTax=demo.tax
 const close=(x,y)=>assert(Math.abs(x-y)<1e-7,[x,y].join(' vs '))
 assert.equal(selected().id,'growth')
-assert.equal(strategyOptions().map(x=>x[0]).join(','),'growth,cash70,steady,switch,adaptive')
+assert.equal(strategyOptions().map(x=>x[0]).join(','),'growth,cash70,adaptive,weekly,qldExit')
 assert.equal(sip,5000);assert.equal(saleTax,31.2)
 const lots=[{qty:2,price:50},{qty:1,price:150}]
 close(fifoGain(lots,100,100,true),50)
@@ -188,7 +188,7 @@ assert(Math.abs(flat.end-flat.paid+flat.fees)<1e-8)
 assert(Math.abs(flat.maxdd+flat.fees)<1e-8)
 assert.equal(flat.taxes+flat.exitTax,0)
 reserve=-1
-for(const [k,m] of [['growth','drift'],['cash70','drift'],['vol','fixed'],['vol','adaptive']]){
+for(const [k,m] of [['growth','drift'],['cash70','drift'],['s62','exit'],['QLD','exit'],['bounce','adaptive']]){
  unit='INR'
  const inr=simulate(k,m,B,E,true,3,true,demo)
  unit='USD'
@@ -199,4 +199,22 @@ for(const [k,m] of [['growth','drift'],['cash70','drift'],['vol','fixed'],['vol'
  for(const r of usd.history)assert(Math.abs(r.pre+r.deposit-r.cost-r.tax-r.value)<1e-6)
 }
 console.log('Checked INR/US dollar conversions, no-gain sales and contribution-adjusted drawdowns.')
+`)
+
+run(`
+const cap=3
+for(let i=B;i<=E;i++){
+ const m=prevMonth[i]
+ const exit=ndx[m]<=avg[200][m]&&vols[21][m]>=.25
+ for(const [key,policy,low,high] of [['bounce','adaptive',.10,.20],['s62','exit',.15,.25],['QLD','exit',0,0]]){
+  const signal=key==='s62'?prevWeek[i]:m
+  const fund=key==='QLD'?1:ndx[signal]<=avg[20][signal]?0:depth[signal]>=high?2:depth[signal]>=low?1:0
+  const weights=target(key,policy,i)
+  assert.equal(weights[3]===1,exit)
+  assert.equal(weights[fund],1-weights[3])
+  if(policy==='exit')assert.equal(weights[3],exit?1:0)
+  if(key!=='QLD')assert.equal(R[key].signal(i),signal)
+ }
+}
+console.log('Checked weekly and monthly ETF selections, exit conditions and timing on every date.')
 `)

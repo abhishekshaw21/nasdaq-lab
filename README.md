@@ -28,16 +28,16 @@ The alternative command is `python3 server.py` in this folder. Python 3.9 or lat
 ## Using the app
 
 1. Set the full portfolio and four experiment balances in INR. The ₹5 lakh example includes a ₹1 lakh experiment split into ₹70,000 QQQ, ₹10,000 QLD, ₹10,000 TQQQ and ₹10,000 cash. Only this experiment is available for rebalancing. Backtest shows an additional combined scenario holding the remaining ₹4 lakh constant in INR. The remaining assets never fund trades or reserves. Set the cash currency, assumed yield, reporting currency and switching cost in the same dialog.
-2. Choose a strategy in **Allocation**. **Edit portfolio** lets you set a fund limit and a fixed cash reserve. The 3× limit allows TQQQ. Lowering the limit restricts permitted ETFs but cannot prevent large losses.
+2. Choose a strategy in **Allocation**. **Edit portfolio** lets you set a fund limit, cash yield, SIP and tax rate. The 3× limit allows TQQQ. Lowering the limit restricts permitted ETFs but cannot prevent large losses.
 3. Compare the current mix and the target before drift and costs. The amounts are hypothetical. No orders are created or executed.
 4. In **Backtest**, compare the selected strategy with any other strategy or with the original mix held without rebalancing. The five- and ten-year periods overlap. In **History**, choose a date or download the decision log as a CSV.
-5. Your settings stay in browser storage. If a saved rule was archived, the app shows a notice and previews Steady QQQ with the saved balances. Use **Reset saved inputs** to return to the defaults.
+5. Your settings stay in browser storage. If a saved rule was archived, the app shows a notice and previews the default 70% QQQ mix with the saved balances. Use **Reset saved inputs** to return to the defaults.
 
 ## Monthly contributions and taxes
 
 **Edit portfolio** sets the monthly SIP (₹5,000 by default), the assumed tax on gains (31.2%) and the switch fee (0.10%). Set the SIP or tax to zero to switch it off. Each new contribution enters at the first trading close of the month after the starting month and monthly thereafter. New money comes from outside the portfolio.
 
-The three monthly rebalancing rules use the entered holdings at their opening market value as the starting cost basis. Fresh contributions offset required sales. The two passive mixes start already allocated and never sell to restore weights. Any lower fund limit redirects excess leverage to the highest permitted ETF.
+The three active rules use the entered holdings at their opening market value as the starting cost basis. Fresh contributions offset required sales. The two passive mixes start already allocated and never sell to restore weights. Any lower fund limit redirects excess leverage to the highest permitted ETF.
 
 The model taxes each positive ETF sale gain immediately using FIFO purchase costs in INR. Losses do not produce refunds or offset other transactions. Trading fees apply to the amount of existing capital moved. The simulation excludes separate taxes on dividends and cash interest, loss carry-forwards, and holding-period or tax-band differences. The tax rate is a scenario input and cannot determine an individual's actual liability.
 
@@ -45,19 +45,21 @@ The model taxes each positive ETF sale gain immediately using FIFO purchase cost
 
 ## Five strategies
 
-[Compare the five strategies](https://abhishekshaw21.github.io/nasdaq-lab/#strategies) and expand **How it works** for each one. The first two split the opening amount and each SIP in the same proportions, then let market weights drift. The last three review month-end data and rebalance at the next trading close.
+[Compare the five strategies](https://abhishekshaw21.github.io/nasdaq-lab/#strategies) and expand **How it works** for each one. The first two split the opening amount and each SIP in the same proportions, then let market weights drift. The three active rules check cash monthly. Weekly rebound also reviews its ETF at the end of each trading week. All changes take effect at the next trading close.
 
 | Strategy | ETF selection | Cash target |
 | --- | --- | --- |
 | 70% QQQ mix (default) | 70% QQQ, 10% QLD, 10% TQQQ | 10% of deposits |
 | 70% cash mix | 10% QQQ, 10% QLD, 10% TQQQ | 70% of deposits |
-| Steady QQQ | QQQ only | Fixed |
-| Adjust leverage | QQQ, QLD or TQQQ based on volatility | Fixed |
-| Adaptive cash | Same ETF rule as Adjust leverage | 10%, 25%, 50% or 100% |
+| Adaptive rebound | Monthly rebound check after 10% and 20% declines | 10%, 25%, 50% or 100% |
+| Weekly rebound | Weekly rebound check after 15% and 25% declines | 0% or 100% |
+| QLD or cash | QLD whenever invested, subject to the fund limit | 0% or 100% |
 
-The fixed reserve matches the starting cash percentage unless you override it in **Edit portfolio**. The volatility rule uses the most recent 21 sessions of Nasdaq-100 returns. Below 15% annualized volatility it selects TQQQ, from 15% to under 25% it selects QLD and at 25% or higher it selects QQQ. The fund limit can reduce this exposure.
+The rebound rules use QQQ until the Nasdaq-100 is above its 20-session average. Above that average they check the deepest fall from the previous closing high since that high. Below the first threshold the fund stays QQQ. At the first threshold the fund switches to QLD, and at the second to TQQQ. A recovery to the high resets the decline.
 
-**Adaptive cash** also checks the Nasdaq-100 against its 200-session average and estimates P/E from delayed annual data.
+All three active strategies move to 100% cash if the month-end Nasdaq-100 is at or below its 200-session average and 21-session annualized volatility is at least 25%. Weekly rebound and QLD or cash invest fully when either condition clears at month-end.
+
+**Adaptive rebound** varies cash at other times using the same market signals and an estimated P/E.
 
 | Month-end condition | Cash target within experiment |
 | --- | ---: |
@@ -68,7 +70,21 @@ The fixed reserve matches the starting cash percentage unless you override it in
 
 A missing P/E skips the valuation trigger. The model reprices eligible December P/E values with constant earnings after a three-month delay. Thresholds are illustrative. A full exit ends when either exit condition clears at month-end. The model can miss rebounds and cannot prevent losses between reviews. Uninvested cash follows your selected currency and yield. The experiment never draws on the outside portfolio.
 
-In **History**, select a cash target change to inspect that date. The CSV includes the signal and cash target. Compare Adjust leverage with Adaptive cash to isolate the effect of the cash rule.
+In **History**, select a cash target change to inspect that date. The CSV includes the signal and cash target. The fund signal and cash signal can have different dates.
+
+## How the shortlist was selected
+
+Run `node screen.cjs > results.csv` for the research comparison. It uses the same engine and bundled prices as the site with the example ₹1 lakh, ₹5,000 monthly SIP, 31.2% realized-gain tax, 0.10% switch fee, zero INR cash yield and 3× fund limit. The fixed reserve in the research library uses the example's 10% cash weight. The output contains both reference mixes and 212 fund settings crossed with six cash policies. Several combinations give identical results. The console reports the best qualifying rule in each group.
+
+We retained both no-rebalancing mixes by design. For the other three slots we tested 61 overlapping five-year periods starting a month apart, plus the full ten years through 29 December 2026. We screened for drawdowns no worse than 25%, 35% and 50% in every period, then ranked by the lowest five-year after-sale XIRR, breaking ties by median five-year XIRR. The cutoffs were chosen during exploration to show different historical risk levels. These are not guarantees. Selection uses hindsight and the overlapping periods are not independent validation.
+
+| Screen | Eligible configurations | Selected rule and cash policy | Minimum 5y XIRR | Median 5y XIRR |
+| --- | ---: | --- | ---: | ---: |
+| 25% | 8 | Adaptive rebound (`bounce`, `adaptive`) | 11.32% | 15.75% |
+| 35% | 42 | Weekly rebound (`s62`, `exit`) | 16.98% | 24.59% |
+| 50% | 716 | QLD or cash (`QLD`, `exit`) | 20.51% | 29.31% |
+
+These are the original selection results. Changes to portfolio inputs or the price snapshot update the backtests without automatically changing which strategies are offered.
 
 ## Market data
 
