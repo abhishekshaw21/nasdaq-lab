@@ -1,0 +1,97 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const run=code=>vm.runInNewContext(fs.readFileSync('engine.js','utf8')+'\n'+code,{historyData:require('./prices.json'),R:require('./rules.json'),assert,console})
+run(`
+const sum=arr=>arr.reduce((x,y)=>x+y,0), start=[...demo.holdings],total=sum(start),baseline=()=>start.map(x=>x/total),reserve=-1,fee=10,cap=3,unit='INR',cashUnit='INR',rate=0,effectiveName=k=>R[k].name
+const close=(x,y)=>assert(Math.abs(x-y)<1e-7,[x,y].join(' vs '))
+assert.equal(all.length,212)
+assert.equal(demo.portfolio,500000)
+assert.equal(total,100000)
+assert.equal(total/demo.portfolio,.2)
+assert.equal(start.join(','),'80000,5000,5000,10000')
+for(let k of all){
+ for(let i=B;i<=E;i++){
+   assert(R[k].signal(i)<i)
+   assert([1,2,3].includes(+R[k].h[i]))
+ }
+ for(let policy of ['fixed','risk','buy','exit','none']){
+  const goal=target(k,policy,E,2)
+  close(sum(goal),1);close(goal[2],0)
+  let out=simulate(k,policy,C,E,false,2)
+  assert(out.end>0&&out.maxdd<=0&&Number.isFinite(out.cagr))
+  close(sum(out.alloc),1)
+ }
+}
+const path=simulate('unchanged','none',C,E)
+close(path.end,.1+sum([.8,.05,.05].map((w,i)=>w*p[E][i]/p[C][i]))*fx[E]/fx[C])
+close(simulate('QQQ','none',C,E).end,(1-.2*.001)*p[E][0]/p[C][0]*fx[E]/fx[C])
+close(simulate('TQQQ','none',C,E,true,2).end,simulate('QLD','none',C,E).end)
+let shares=0, cash=.1, units=[.8,.05,.05], balance=1
+for(let i=C;i<E;i++){
+ if(i===C||first[i]){
+  const changes=ret.slice(prevMonth[i]-20,prevMonth[i]+1),m=sum(changes)/changes.length
+  const sig=Math.sqrt(sum(changes.map(x=>(x-m)**2))/20*252)
+  const j=sig<.15?2:sig<.25?1:0
+  const sold=sum(units.map((x,t)=>Math.max(0,x-(t===j?.9:0)*balance)))+Math.max(0,cash-.1*balance)
+  balance-=sold*.001;cash=.1*balance;units=[0,0,0];units[j]=.9*balance
+ }
+ units=units.map((x,j)=>x*p[i+1][j]/p[i][j]*fx[i+1]/fx[i]);balance=sum(units)+cash
+}
+close(balance,simulate('vol','fixed',C,E).end)
+const wide=combined(path.w,demo.portfolio,total,C,E,'INR')
+close(wide.end,400000+path.end*total)
+const usd=path.w.map((v,i)=>v*fx[C]/fx[C+i])
+close(combined(usd,demo.portfolio,total,C,E,'USD').loss,wide.loss)
+close(combined(path.w,total,total,C,E,'INR').loss,path.maxdd)
+close(combined([1,2,1],demo.portfolio,total,C,C+2,'INR').loss,-1/6)
+close(sum(target('vol','fixed',E))*total,100000)
+console.log('Verified 212 schedules, 5 policies, uncapped and capped funds, independent 5-year replay.')
+`)
+const ui=fs.readFileSync('app.js','utf8')
+run(ui.slice(ui.indexOf('const constituents='),ui.indexOf('function companyInfo'))+
+ ui.slice(ui.indexOf('function compareSeries'),ui.indexOf('function chartDates'))+`
+ const sum=xs=>xs.reduce((a,b)=>a+b,0)
+ assert.equal(constituents.length,100)
+ assert.equal(new Set(constituents.map(v=>v[0])).size,100)
+ assert(Math.abs(wsum(constituents)-99.79)<1e-7)
+ for(const [w,h] of [[850,425],[334,470]]){
+ const areas=heatLayout(constituents,w,h)
+ areas.forEach((box,i)=>{
+ assert(Math.abs(box.w*box.h/(w*h)-constituents[i][2]/99.79)<1e-9)
+ })
+ }
+ for(const [s,e] of [[B,E],[C,E],[B,C],[1,E],[C,C+1]])for(const c of ['USD','INR']){
+ compareSeries(s,e,c).forEach((r,j)=>{
+ let growth=1,peak=1,worst=0
+ for(let k=s+1;k<=e;k++){
+ growth*=p[k][j]/p[k-1][j]*(c==='INR'?fx[k]/fx[k-1]:1)
+ peak=Math.max(peak,growth);worst=Math.min(worst,growth/peak-1)
+ }
+ assert(Math.abs(r.last-growth)<1e-8&&Math.abs(r.loss-worst)<1e-8)
+ assert.equal(r.values[0],1)
+ })
+ }
+ console.log('Verified company weights, heatmap area, growth and drawdown for all three ETFs in both currencies.')
+`)
+run(`
+const sum=xs=>xs.reduce((a,b)=>a+b,0),start=[...demo.holdings],total=sum(start),baseline=()=>start.map(x=>x/total),reserve=-1,fee=10,cap=3,cashUnit='INR',rate=0,effectiveName=k=>R[k].name
+let unit='INR'
+const equals=(a,b)=>assert(Math.abs(a-b)<1e-5)
+const policies=['fixed','none','risk','exit','buy']
+let daysChecked=0
+for(let j=0;j<all.length;j++){
+ unit=j%2?'USD':'INR'
+ const lo=j%3===0?B:C,z=simulate(all[j],policies[j%5],lo,E,true,1+j%3,true)
+ assert.equal(z.history.length,E-lo+1)
+ assert.equal(z.history.filter(r=>r.trade).length,z.log.length)
+ for(const r of z.history){
+  equals(sum(r.weights),1)
+  equals(r.pre-r.cost,r.value)
+  equals(r.pre*r.turn*fee/10000,r.cost)
+  if(r.i>lo)equals(r.value,z.w[r.i-lo]*total/(unit==='USD'?fx[lo]:1))
+  if(r.trade)r.weights.forEach((v,k)=>equals(v,r.goal[k]))
+  if(r.signal!=null)assert(r.signal<r.i)
+  daysChecked++
+ }
+}
+console.log('Reconciled '+daysChecked+' daily allocation records across all strategies.')
+`)
