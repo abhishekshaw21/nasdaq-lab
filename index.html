@@ -8,6 +8,7 @@
 <nav id="nav"></nav></div></header>
 <main>
 <div role="status" id="status"></div>
+<div class="notice" role="status" id="migration" hidden>Your previous strategy is archived. This preview uses Steady QQQ. We kept your portfolio amounts and assumptions. <a href="#strategies">See the three choices</a> <button class="link" onclick="this.parentElement.hidden=true">Dismiss</button></div>
 <section id="controls"></section><section id="content"></section>
 <footer>Historical model for personal research. No orders are placed. Past returns do not predict future results. Fund caps constrain the selected multiple, not losses. <button class="link" onclick="resetAll()">Reset saved inputs</button></footer>
 </main>
@@ -18,11 +19,13 @@
 <div class="grid2" id="balances"></div>
 <div class="subtotal" aria-live="polite"><div class="row"><span>Experiment</span><b id="total"></b></div><div class="row"><span>Outside strategy</span><b id="remainder"></b></div><div id="error" class="red"></div></div>
 <div class="grid2">
+<label>Fund limit<select id="fundLimit"><option value="1">1× · QQQ only</option><option value="2">2× · Up to QLD</option><option value="3">3× · Up to TQQQ</option></select></label>
+<label>Fixed reserve<select id="fixedReserve"></select></label>
 <label>Experiment cash yield (%)<input id="rate" type="number" required step=".01" min="0" max="30"></label>
 <label>Cash currency<select id="cu"><option>INR</option><option>USD</option></select></label>
 <label>Full switch cost (%)<input id="fee" type="number" required step=".001" min="0" max="5"></label>
 <label>Report performance in<select id="unit"><option>INR</option><option>USD</option></select></label>
-</div><p class="muted" id="saveNote">Saved in this browser only. Your balances are never sent to a data provider.</p>
+</div><p class="muted">The fixed reserve applies to Steady QQQ and Adjust leverage. Adaptive cash sets its own reserve.</p><p class="muted" id="saveNote">Saved in this browser only. Your balances are never sent to a data provider.</p>
 <div class="row"><button type="button" onclick="$('settings').close()">Cancel</button><button class="apply">Apply portfolio</button></div>
 </form></dialog>
 <script>const historyData=@@HISTORY@@,R=@@RULES@@;

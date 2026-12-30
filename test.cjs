@@ -126,3 +126,27 @@ for(let j=0;j<all.length;j++){
 }
 console.log('Reconciled '+daysChecked+' daily allocation records across all strategies.')
 `)
+
+// Keep the visible shortlist separate from the full research catalogue.
+run(ui.slice(0,ui.indexOf('function chart('))+`
+const sum=xs=>xs.reduce((t,x)=>t+x,0),start=[...demo.holdings],total=sum(start),baseline=()=>start.map(x=>x/total)
+const cap=3,fee=10,reserve=-1,unit='INR',cashUnit='INR',rate=0,tick=['QQQ','QLD','TQQQ','Cash']
+const timelineState={},$=()=>({})
+let focusKey=defaultStrategy.fund,mode=defaultStrategy.cash,comp='unchanged'
+assert.equal(selected().id,'switch')
+assert.equal(strategyOptions().map(x=>x[0]).join(','),'steady,switch,adaptive')
+for(const [id,key,policy] of [['steady','QQQ','fixed'],['switch','vol','fixed'],['adaptive','vol','adaptive']]){
+ chooseStrategy(id)
+ assert.equal(selected().id,id)
+ for(const lo of [B,C]){
+  const result=replay(selected(),lo,E)
+  const reference=simulate(key,policy,lo,E,false)
+  assert.equal(result.end,reference.end)
+  assert.equal(result.maxdd,reference.maxdd)
+  assert.equal(result.id,id)
+ }
+}
+chooseStrategy('s10')
+assert.equal(selected().id,'adaptive')
+console.log('Three visible strategies match their original five- and ten-year simulations.')
+`)

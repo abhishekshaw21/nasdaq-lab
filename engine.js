@@ -121,7 +121,11 @@ function add(k,fn,lag=1,offset=-1){
   if(offset>=0)return j-((j-anchor-offset)%21+21)%21-1
   return obj.pace==='Monthly'?prevMonth[j]:obj.pace==='Weekly'?prevWeek[j]:j-1
  }
- obj.h=d.map((_,i)=>fn(obj.signal(i)))
+ // Cache a schedule on first use so archived rules cost no daily calculations at startup.
+ let schedule
+ Object.defineProperty(obj,'h',{configurable:true,enumerable:true,get(){
+  return schedule??=d.map((_,i)=>fn(obj.signal(i)))
+ }})
 }
 for(let k of core)add(k,/^m\d/.test(k)?rule('momentum',0,.1,+k.slice(1)):rule(k))
 let idx=0
@@ -138,7 +142,7 @@ for(let pace of ['Monthly','Weekly']){
 for(let lag of [3,6])for(let pair of [['annual','peTrend'],['proxy','proxyTrend']])for(let lo of [23,25,27])for(let k of pair)variation(rule(k,lo,lo+7,200,lag))
 for(let k of ['trend','combo','dip','momentum','annual','vol','protect'])for(let delay of [2,5])variation(k==='momentum'?rule(k,0,.1,126):rule(k),delay)
 for(let n of [10,21,42,63])for(let offset=-1;offset<21;offset++)add('t'+n+'_'+offset,i=>i<0?1:4-ladder(vols[n][i],.15,.25),1,offset)
-const db={vlevel:R.vol.h,dip:R.dip.h,defensive:prevMonth.map(i=>i>=0&&vols[21][i]>=.25&&ndx[i]<=avg[200][i]?2:1)}
+const db={get vlevel(){return R.vol.h},get dip(){return R.dip.h},defensive:prevMonth.map(i=>i>=0&&vols[21][i]>=.25&&ndx[i]<=avg[200][i]?2:1)}
 
 // Use the last completed month for the cash decision, even with faster fund rules.
 function adaptiveStep(weak,vol,pe){

@@ -28,16 +28,24 @@ The alternative command is `python3 server.py` in this folder. Python 3.9 or lat
 ## Using the app
 
 1. Set the full portfolio and four experiment balances in INR. The ₹5 lakh example includes a ₹1 lakh experiment split into ₹80,000 QQQ, ₹5,000 QLD, ₹5,000 TQQQ and ₹10,000 cash. Only this experiment is available for rebalancing. Backtest shows an additional combined scenario holding the remaining ₹4 lakh constant in INR. The remaining assets never fund trades or reserves. Set the cash currency, assumed yield, reporting currency and switching cost in the same dialog.
-2. Choose the fund rule and cash policy. The default uses 21-session volatility at the previous month-end and keeps the original cash percentage. The 3× limit allows TQQQ. Lower the fund limit to restrict permitted funds. This cannot prevent large losses.
-3. The allocation view compares your entered mix with scheduled weights before drift and charges. The changes are illustrative rupee amounts. No orders are created or executed.
-4. Compare historical periods, review the drawdown chart, filter the 20 base strategies by past losses or browse all 212 settings. The historical loss screen ranks by the lower five- and ten-year CAGR among base rules meeting both drawdown thresholds. The windows overlap, and choices based on these results have hindsight bias.
-5. Export historical rebalances from History. Preferences and balances stay in local browser storage. Use Reset saved inputs to return to the defaults. The offline file and server may have separate browser storage.
+2. Choose a strategy in **Allocation**. **Edit portfolio** lets you set a fund limit and a fixed cash reserve. The 3× limit allows TQQQ. Lowering the limit restricts permitted ETFs but cannot prevent large losses.
+3. Compare the current mix and the target before drift and costs. The amounts are hypothetical. No orders are created or executed.
+4. In **Backtest**, compare the selected strategy with either of the other two or with your original holdings left untouched. The five- and ten-year periods overlap. In **History**, choose a date or download the decision log as a CSV.
+5. Your settings stay in browser storage. If a saved rule was archived, the app shows a notice and previews Steady QQQ with the saved balances. Use **Reset saved inputs** to return to the defaults.
 
-## Strategy guide and adaptive cash
+## Three strategies
 
-The [strategy guide](https://abhishekshaw21.github.io/nasdaq-lab/#guide) explains the 20 base strategies, 104 parameter checks and 88 volatility timing checks. You can search within any group, select a rule and pair it with one of six cash policies. Settings can duplicate the same underlying idea.
+[Compare the three strategies](https://abhishekshaw21.github.io/nasdaq-lab/#strategies) and expand **How it works** for each one. All three review month-end data and rebalance at the next trading close.
 
-**Adaptive cash** is an optional monthly policy. The default remains the fixed reserve. The model compares the Nasdaq-100 close with its 200-session average, checks 21-session annualized volatility and estimates P/E from delayed annual data. It uses the previous month-end information for trades at the first close of the new month.
+| Strategy | ETF selection | Cash target |
+| --- | --- | --- |
+| Steady QQQ | QQQ only | Fixed |
+| Adjust leverage (default) | QQQ, QLD or TQQQ based on volatility | Fixed |
+| Adaptive cash | Same ETF rule as Adjust leverage | 10%, 25%, 50% or 100% |
+
+The fixed reserve matches the starting cash percentage unless you override it in **Edit portfolio**. The volatility rule uses the most recent 21 sessions of Nasdaq-100 returns. Below 15% annualized volatility it selects TQQQ, from 15% to under 25% it selects QLD and at 25% or higher it selects QQQ. The fund limit can reduce this exposure.
+
+**Adaptive cash** also checks the Nasdaq-100 against its 200-session average and estimates P/E from delayed annual data.
 
 | Month-end condition | Cash target within experiment |
 | --- | ---: |
@@ -48,20 +56,21 @@ The [strategy guide](https://abhishekshaw21.github.io/nasdaq-lab/#guide) explain
 
 A missing P/E skips the valuation trigger. The model reprices eligible December P/E values with constant earnings after a three-month delay. Thresholds are illustrative. A full exit ends when either exit condition clears at month-end. The model can miss rebounds and cannot prevent losses between reviews. Uninvested cash follows your selected currency and yield. The experiment never draws on the outside portfolio.
 
-In **History**, select a cash target change to inspect that date. The CSV includes the signal and cash target. In **Backtest**, compare the same fund rule with adaptive cash, a fixed reserve or no cash.
+In **History**, select a cash target change to inspect that date. The CSV includes the signal and cash target. Compare Adjust leverage with Adaptive cash to isolate the effect of the cash rule.
 
 ## Market data
 
 Select Refresh closes on the local server for an on-demand end-of-day update. There is no streaming or background trading. Prices are from the Yahoo Finance chart endpoint for ^NDX, QQQ, QLD, TQQQ and INR=X. Adjusted prices measure fund performance. No portfolio amounts leave the browser. Yahoo's endpoint can change, rate-limit or revise data. The refresh rejects gaps in saved dates, missing ETF prices, abrupt anomalies and incomplete responses. It uses a conservative 6 p.m. New York cutoff. On failure it keeps the previous snapshot. Weekday freshness warnings may also appear on market holidays.
 
-P/E uses annual trailing December values from https://siblisresearch.com/data/nasdaq-100-pe-ratio/ and is independent of price refresh. It ends in 2025 and is not a verified point-in-time feed. Missing year inputs select 1×. Read Method in the app for assumptions, data limitations and costs. Cash interest is a chosen constant. Tax, withholding, FX spreads and remittance fees are excluded. Examples are historical simulations.
+P/E uses annual trailing December values from https://siblisresearch.com/data/nasdaq-100-pe-ratio/ and is independent of price refresh. It ends in 2025 and is not a verified point-in-time feed. Missing P/E values disable the valuation trigger for that review. Read Method in the app for assumptions, data limitations and costs. Cash interest is a chosen constant. Tax, withholding, FX spreads and remittance fees are excluded. Examples are historical simulations.
 
 ## Files
 
 - server.py serves the app, validates and caches prices, and exports a standalone file.
 - index.html is a template. Use the launcher or offline export rather than opening the template directly.
 - engine.js computes scheduled signals and simulates holdings and cash.
-- app.js and style.css provide the interface. rules.json holds the rule descriptions. prices.json is the last verified market snapshot.
+- app.js and style.css provide the interface. prices.json holds the saved market snapshot.
+- The strategies list in app.js controls the visible choices. The full research library remains in rules.json and engine.js for future experiments. It includes all 212 fund settings and six cash policies. Fund schedules are calculated on demand.
 - Run `node test.cjs` for deterministic calculation checks with Node.js 18 or newer. Node.js is only needed for these optional checks.
 
 ## Nasdaq-100 tab
